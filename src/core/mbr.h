@@ -9,6 +9,7 @@
 #include "buffered_fs_writer.h"
 
 
+#pragma pack(push, 1)
 typedef struct
 {
 	u8 status;      // 0x80 active/bootable, 0x00 inactive.
@@ -17,7 +18,7 @@ typedef struct
 	u8 endCHS[3];
 	u32 startLBA;
 	u32 sectors;
-} __attribute__((packed)) PartEntry;
+} PartEntry;
 static_assert(offsetof(PartEntry, sectors) == 12, "Member sectors of PartEntry not at offsetof 12.");
 
 typedef struct
@@ -27,7 +28,8 @@ typedef struct
 	u16 reserved;           // 0x0000. 0x5A5A for copy protected.
 	PartEntry partTable[4];
 	u16 bootSig;
-} __attribute__((packed)) Mbr;
+} Mbr;
+#pragma pack(pop)
 static_assert(offsetof(Mbr, bootSig) == 510, "Member bootSig of Mbr not at offsetof 510.");
 
 

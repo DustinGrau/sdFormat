@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #if defined(_WIN32)
+#include <windows.h>
 #include <bcrypt.h>
 #pragma comment(lib, "bcrypt.lib")
 #elif defined(__APPLE__)

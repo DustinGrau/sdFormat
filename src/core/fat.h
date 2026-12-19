@@ -13,7 +13,8 @@
 
 
 // Boot sector.
-typedef struct __attribute__((packed))
+#pragma pack(push, 1)
+typedef struct
 {
 	u8  jmpBoot[3];  // {0xEB, 0xXX, 0x90} or {0xE9, 0xXX, 0xXX}.
 	char oemName[8]; // Usually system name that formatted the volume.
@@ -35,7 +36,7 @@ typedef struct __attribute__((packed))
 	// Extended BIOS Parameter Block.
 	union
 	{
-		struct __attribute__((packed)) // FAT12/FAT16.
+		struct // FAT12/FAT16.
 		{
 			u8  drvNum;         // 0x80 or 0x00.
 			u8  reserved1;      // Must be 0. Used by Windows for dirty flag (bit 0 set = dirty).
@@ -45,7 +46,7 @@ typedef struct __attribute__((packed))
 			char filSysType[8]; // "FAT12   ", "FAT16   " or "FAT     ".
 			u8  bootCode[448];
 		} ebpb;
-		struct __attribute__((packed)) // FAT32.
+		struct // FAT32.
 		{
 			u32 fatSz32;        // Must be non-zero.
 			u16 extFlags;       // Usually 0. Bits 0-3: Active FAT. Bit 7: 1 = disable mirroring (see bits 0-3).
@@ -65,6 +66,7 @@ typedef struct __attribute__((packed))
 	};
 	u16 sigWord; // 0xAA55.
 } BootSec;
+#pragma pack(pop)
 static_assert(offsetof(BootSec, ebpb.bootCode) == 62, "Member ebpb.bootCode of BootSec not at offset 62.");
 static_assert(offsetof(BootSec, ebpb32.bootCode) == 90, "Member ebpb32.bootCode of BootSec not at offset 90.");
 static_assert(offsetof(BootSec, sigWord) == 510, "Member sigWord of BootSec not at offset 510.");
@@ -98,7 +100,8 @@ typedef struct
 } FatDirEnt;
 static_assert(offsetof(FatDirEnt, fileSize) == 28, "Member fileSize of FatDirEnt not at offset 28.");
 
-typedef struct __attribute__((packed))
+#pragma pack(push, 1)
+typedef struct
 {
 	u8  ord;           // Order of LDIR entries. Last entry (which comes first) must have LAST_LONG_ENTRY (0x40) set.
 	char16_t name1[5]; // UTF-16 character 1-5 of long name.
@@ -109,6 +112,7 @@ typedef struct __attribute__((packed))
 	u16 fstClusLo;     // Must be 0.
 	char16_t name3[2]; // UTF-16 character 12-13 of long name.
 } FatLdirEnt;
+#pragma pack(pop)
 static_assert(offsetof(FatLdirEnt, name3) == 28, "Member name3 of FatLdirEnt not at offset 28.");
 
 

@@ -53,19 +53,20 @@ typedef struct
 } FlashParameters;
 static_assert(offsetof(FlashParameters, reserved) == 44, "Member reserved of FlashParameters not at offsetof 44.");
 
+#pragma pack(push, 1)
 typedef struct alignas(u64) // ARM GCC generates terrible code without alignas(u64).
 {
 	u8 entryType;
 	union
 	{
-		struct __attribute__((packed))
+		struct
 		{
 			u8  bitmapFlags;
 			u8  reserved[18];
 			u32 firstCluster;
 			u64 dataLength;
 		} bitmap;
-		struct __attribute__((packed))
+		struct
 		{
 			u8  reserved1[3];
 			u32 tableChecksum;
@@ -73,13 +74,13 @@ typedef struct alignas(u64) // ARM GCC generates terrible code without alignas(u
 			u32 firstCluster;
 			u64 dataLength;
 		} upCase;
-		struct __attribute__((packed))
+		struct
 		{
 			u8  characterCount;
 			char16_t volumeLabel[11];
 			u8  reserved[8];
 		} label;
-		struct __attribute__((packed))
+		struct
 		{
 			u8  secondaryCount;
 			u16 setChecksum;
@@ -95,7 +96,7 @@ typedef struct alignas(u64) // ARM GCC generates terrible code without alignas(u
 			u8  lastAccessedUtcOffset;
 			u8  reserved2[7];
 		} file; // And directory.
-		struct __attribute__((packed))
+		struct
 		{
 			u8  secondaryCount;
 			u16 setChecksum;
@@ -103,7 +104,7 @@ typedef struct alignas(u64) // ARM GCC generates terrible code without alignas(u
 			u8  volumeGuid[16];
 			u8  reserved[10];
 		} guid;
-		struct __attribute__((packed))
+		struct
 		{
 			u8  generalSecondaryFlags;
 			u8  reserved1;
@@ -115,14 +116,18 @@ typedef struct alignas(u64) // ARM GCC generates terrible code without alignas(u
 			u32 firstCluster;
 			u64 dataLength;
 		} stream;
-		struct __attribute__((packed))
+		struct
 		{
 			u8  generalSecondaryFlags;
 			char16_t fileName[15];
 		} name;
 	};
 } ExfatDirEnt;
+#pragma pack(pop)
 static_assert(sizeof(ExfatDirEnt) == 32, "ExfatDirEnt is not 32 bytes.");
+static_assert(alignof(ExfatDirEnt) == alignof(u64), "ExfatDirEnt has incorrect alignment.");
+static_assert(offsetof(ExfatDirEnt, bitmap.firstCluster) == 20, "ExfatDirEnt bitmap has incorrect layout.");
+static_assert(offsetof(ExfatDirEnt, stream.validDataLength) == 8, "ExfatDirEnt stream has incorrect layout.");
 
 
 // Boot Sector.
