@@ -14,6 +14,11 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdFormat-linux
+          path: build/sdFormat
+          if-no-files-found: error
 
   build-windows:
     runs-on: windows-latest
@@ -22,6 +27,11 @@ jobs:
       - run: cmake -S . -B build
       - run: cmake --build build --config Release
       - run: ctest --test-dir build -C Release --output-on-failure
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdFormat-windows
+          path: build/Release/sdFormat.exe
+          if-no-files-found: error
 
   build-macos:
     runs-on: macos-latest
@@ -30,3 +40,8 @@ jobs:
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build
       - run: ctest --test-dir build --output-on-failure
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sdFormat-macos
+          path: build/sdFormat
+          if-no-files-found: error

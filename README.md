@@ -59,7 +59,7 @@ cd build
 ctest -C Release --output-on-failure
 ```
 
-The current tests cover a type-size smoke check and CLI help and option handling; they do not validate formatted filesystems, platform safety, or hardware compatibility. The [GitHub Actions workflow](.github/workflows/build.yml) attempts builds and these tests on Linux, Windows, and macOS for pushes to `main` or `develop` and pull requests targeting `main`. It does not publish binaries. Passing CI would not establish that formatting is safe or SD-compliant.
+The current tests cover a type-size smoke check and CLI help and option handling; they do not validate formatted filesystems, platform safety, or hardware compatibility. The [GitHub Actions workflow](.github/workflows/build.yml) runs builds and these tests on Linux, Windows, and macOS for pushes to `main` or `develop` and pull requests targeting `main`. After each platform's tests pass, its binary is available as an artifact on the workflow run page until the repository's artifact retention period expires. Downloaded Linux and macOS binaries may need `chmod +x` after extraction. Passing CI would not establish that formatting is safe or SD-compliant.
 
 ## Acknowledgements
 
