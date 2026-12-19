@@ -1,0 +1,83 @@
+# SD formatting: design and implementation
+
+This document describes what the current unified source attempts to do and where it falls short. It is not a certification or a substitute for the SD Association's specifications. The project is experimental: its output and device handling have not been validated across all targets or against the relevant standards.
+
+## SD Association guidance
+
+The SD Association's [capacity overview](https://www.sdcard.org/developers/sd-standard-overview/capacity-sd-sdhc-sdxc-sduc/) lists these filesystem associations:
+
+| Card family | Published capacity range | Filesystem |
+| --- | --- | --- |
+| SD | Up to 2 GB | FAT12 or FAT16 |
+| SDHC | Over 2 GB to 32 GB | FAT32 |
+| SDXC | Over 32 GB to 2 TB | exFAT |
+| SDUC | Over 2 TB to 128 TB | exFAT |
+
+The association's [formatter page](https://www.sdcard.org/downloads/formatter/) says its formatter follows the SD File System Specification and recommends it over general-purpose formatters, which may not be optimized for SD cards. It also says the protected area on SD, SDHC, and SDXC cards is not formatted by its formatter; SDUC has no protected area.
+
+The public overview does not establish the exact alignment table or prove this project's compliance. The implementation uses binary MiB/GiB/TiB boundaries based on 512-byte sectors; the table above reproduces the association's published labels, so boundary comparisons must account for units. Protected area handling and conformance to the complete SD File System Specification remain unverified. For filesystem-level details, see Microsoft's [exFAT specification](https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification).
+
+## Formatting pipeline
+
+1. [`main.cpp`](src/main.cpp) parses options and calls `formatSd`.
+2. [`format.cpp`](src/core/format.cpp) opens the specified device through `BufferedFsWriter`, drops privileges where implemented, and obtains the reported capacity. It rejects capacities below 64 KiB; a valid lower capacity override can limit the layout.
+3. The formatter chooses a filesystem, cluster size, alignment, and geometry using its capacity table. It calculates layout parameters and checks some FAT/exFAT size and cluster constraints.
+4. It validates an optional label, optionally requests an erase operation, writes a single MBR partition, and initializes filesystem metadata.
+5. [`BufferedFsWriter`](src/core/buffered_fs_writer.h) buffers sequential writes and zero-fills gaps; its close operation writes remaining buffered data and closes the backend. It is an overwriting writer, not a read-modify-write interface.
+
+Formatting normally replaces metadata rather than securely erasing every data sector. A successful format is not evidence that previous data is unrecoverable. The code also does not verify the formatted filesystem by mounting or reading it back.
+
+## Capacity and alignment policy
+
+[`getFormatParams`](src/core/format.cpp) selects the following defaults. Limits are inclusive and use binary units. Alignment is a layout boundary, not a measured card erase-block size; cluster size and alignment are distinct.
+
+| Capacity up to | Filesystem | Cluster size | Alignment |
+| --- | --- | --- | --- |
+| 8 MiB | FAT12 | 8 KiB | 8 KiB |
+| 64 MiB | FAT12 | 16 KiB | 16 KiB |
+| 256 MiB | FAT16 | 16 KiB | 32 KiB |
+| 1 GiB | FAT16 | 16 KiB | 64 KiB |
+| 2 GiB | FAT16 | 32 KiB | 64 KiB |
+| 32 GiB | FAT32 | 32 KiB | 4 MiB |
+| 128 GiB | exFAT | 128 KiB | 16 MiB |
+| 512 GiB | exFAT | 256 KiB | 32 MiB |
+| 2 TiB | exFAT | 512 KiB | 64 MiB |
+
+The table does not support capacities above 2 TiB, so SDUC-sized cards are not supported. A capacity override can restrict the size used for formatting, but does not add SDUC support or establish its compatibility.
+
+The layout code attempts to align important filesystem regions to these boundaries. It does not interrogate the card's actual erase geometry, so it cannot guarantee alignment with physical flash or a particular performance or lifespan improvement. FAT12/16 chooses a partition start that aligns the data area; FAT32 aligns the partition and filesystem-area sizes. exFAT places its partition and cluster heap at offsets derived from the alignment. See [`fat.cpp`](src/core/fat.cpp) and [`exfat.cpp`](src/core/exfat.cpp).
+
+`--force-fat32` overrides the default exFAT choice for larger cards. This deviates from the association's SDXC filesystem association and may reduce compatibility. Normally, clusters are capped at 64 KiB in this mode. `--big-clusters` instead increases the filesystem logical sector size to permit larger clusters; some FAT drivers may not support such volumes. Neither option should be treated as SDXC conformance.
+
+## On-disk structures
+
+- **Partitioning:** [`mbr.cpp`](src/core/mbr.cpp) creates an MBR with one inactive partition, a filesystem-dependent partition type, start and length, and boot signature.
+- **FAT12/16/32:** [`fat.cpp`](src/core/fat.cpp) calculates a reserved area, two FATs, and a root directory; it writes the boot sector and initializes the FATs. FAT32 also writes FSInfo and backup boot-sector information.
+- **exFAT:** [`exfat.cpp`](src/core/exfat.cpp) writes main and backup boot regions and checksums, one FAT, an allocation bitmap, an up-case table, and root-directory entries. It derives an OEM flash parameter from the selected alignment instead of preserving parameters from an existing volume; the source marks preservation as unfinished.
+- **Labels:** [`vol_label.cpp`](src/core/vol_label.cpp) validates labels using different FAT and exFAT rules. FAT labels are converted to CP850; exFAT labels are encoded as UTF-16. The code limits labels to 11 characters or UTF-16 code units as appropriate.
+
+These are descriptions of code paths, not proof that all fields or corner cases satisfy the relevant filesystem or SD specifications.
+
+## Platform behavior and limitations
+
+The active formatter uses the `BlockDev` interface in [`src/core/blockdev.h`](src/core/blockdev.h), with platform-specific implementations selected by CMake. The separate proposed interfaces in [`src/platform/`](src/platform/) are not yet wired in.
+
+| Target | Current implementation | Important limitations |
+| --- | --- | --- |
+| Linux | Uses `lsblk` to screen devices, exclusive open, block-device ioctls, and positioned I/O. | Device screening and exclusive open do not establish complete safety; discard support depends on the device and driver. |
+| Windows | Opens a device with Win32 APIs and queries disk geometry. | The backend does not verify removable media or lock volumes before writing. Its erase path requests a dismount, not discard or secure erase. |
+| macOS | Opens the supplied path and queries its block count with a disk ioctl. | The backend does not enumerate or verify removable devices, validate 512-byte block size, or establish that volumes are unmounted. Its erase path synchronizes cache rather than erasing. |
+
+The core assumes 512-byte physical sectors. Platform-specific build, privilege, I/O, flush, mounted-volume, and error-handling behavior needs further validation before hardware use. In particular, do not interpret a successful Windows or macOS erase request as proof that any data was erased. On Linux, an unsupported discard may be reported and ignored by the formatter.
+
+## Verification still needed
+
+The current [smoke test](tests/test_smoke.cpp) checks only a type size. The following work is needed before claiming correctness or compliance:
+
+- Build and test the unified project on each supported toolchain and OS.
+- Compare FAT and exFAT output with known-good fixtures and filesystem validators across capacity boundaries and optional modes.
+- Check relevant SD File System Specification requirements, including protected-area handling and OEM parameters, against the implementation.
+- Test mounted-device protection, device identification, error paths, and erase semantics on each platform.
+- Perform controlled read/write and interoperability tests on disposable SD cards and representative readers. CI does not substitute for these tests.
+
+The legacy Linux README reports comparisons with the official formatter for some card sizes and records known differences; those historical observations do not validate the current unified code. See [`legacy/sdFormatLinux/README.md`](legacy/sdFormatLinux/README.md).

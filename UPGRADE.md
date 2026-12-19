@@ -579,8 +579,7 @@ jobs:
 ## File Synchronization Strategy
 
 ### Problem Eliminated
-With unified CMake build, there's only ONE set of `fat.cpp`, `exfat.cpp`, `buffered_fs_writer.cpp`.
-No manual sync required.
+With unified CMake build, there's only ONE set of `fat.cpp`, `exfat.cpp`, `buffered_fs_writer.cpp`. No manual sync required.
 
 ### Legacy Sync Verification (Optional)
 If maintaining legacy/ folder for reference:

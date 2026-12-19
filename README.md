@@ -1,304 +1,67 @@
-# sdFormat: Unified Maintenance & Technical Guide
+# sdFormat
 
-## Modern Build (All Platforms)
+sdFormat is an SD card formatter being modernized from separate Linux and Windows implementations into a shared C++ codebase targeting Linux, Windows 10/11, and macOS. It selects a FAT or exFAT layout from the card capacity and uses alignment values intended for flash media.
 
-The repository now includes the first unified CMake build surface for Linux,
-Windows, and macOS:
+**Status: experimental migration, not production-ready.** The unified formatter and its platform backends have not been validated across all three operating systems or against real cards. Do not rely on it for valuable data. The [SD Association's formatter](https://www.sdcard.org/downloads/formatter/) is available for Windows and macOS.
 
-```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-./build/sdFormat --help
-```
+**Formatting is destructive.** It replaces the selected device's partition and filesystem information. Back up your data, verify the entire device path, and unmount its volumes before any formatting attempt. The current Windows and macOS backends do not provide verified protection against selecting the wrong device or writing to mounted volumes.
 
-Platform-specific block-device implementations live in `src/impl/`, while the
-shared formatting algorithm lives in `src/core/`. The original Linux and
-Windows sources remain available under `legacy/` for reference.
+## How it works
 
-**Status**: Production-ready, stable, mature  
-**Platforms**: Linux (original) + Windows (fork)  
-**Purpose**: Format SD cards per SD Association spec with optimal flash memory alignment  
-**Latest**: PRNG security fix applied (Windows version now uses CNG crypto API)
+The command-line program accepts a device path and formatting options. The formatter opens the device, obtains its capacity, selects a filesystem and layout, validates selected parameters, and writes a new partition table and filesystem metadata through a buffered writer. Platform-specific code handles device I/O and privileges.
 
----
+The code currently uses a capacity-based alignment table, not a measurement of the card's internal flash geometry. The migration's design, exact layout choices, SD Association guidance, and known gaps are described in [TECHNICAL.md](TECHNICAL.md).
 
-## Quick Start
+## Repository layout
 
-**Is this safe to use?** ✅ YES – Both versions work correctly, produce identical results, zero critical issues.
+| Path | Purpose |
+| --- | --- |
+| [`src/main.cpp`](src/main.cpp) | Command-line entry point |
+| [`src/core/`](src/core/) | Shared format selection, FAT/exFAT layout, metadata writing, and current device interface |
+| [`src/impl/`](src/impl/) | Linux, Windows, and macOS device and privilege implementations |
+| [`src/platform/`](src/platform/) | Proposed platform interfaces; not yet connected to the formatter |
+| [`tests/`](tests/) | Initial CTest smoke test |
+| [`legacy/`](legacy/) | Original Linux and Windows versions, retained for reference |
+| [`UPGRADE.md`](UPGRADE.md) | Modernization proposal and future phases |
 
-**What do I need to know?**
-- Same program, two OS targets (70% shared code, 30% platform-specific)
-- Core algorithm identical on both platforms
-- No active development, but doesn't need it—project is complete
-- Simple maintenance if you decide to modify it
-
----
-
-## What This Project Does
-
-Formats SD cards (FAT32/exFAT) the way the **SD Association intended** instead of like spinning disk drives.
-
-**Why it matters**: Standard formatters misalign data with flash memory's erase blocks, causing:
-- 2x performance loss
-- Premature card failure (card dies 32x sooner than necessary)
-
-**This tool**: Aligns all filesystem structures to native erase blocks → **optimal performance + maximum lifespan** (2x faster proven in benchmarks).
-
----
-
-## Architecture Overview
-
-```
-sdFormat (Both platforms share this)
-├── CORE ALGORITHM (Identical on both) ✅
-│   ├── fat.cpp, exfat.cpp, buffered_fs_writer.cpp
-│   ├── Status: 100% identical
-│   └── Change rule: Must sync across both versions
-│
-├── PLATFORM ABSTRACTION (Intentionally different) ✅
-│   ├── blockdev.cpp, privileges.cpp, Makefile
-│   └── Change rule: Platform-specific, evolve independently
-│
-└── USER INTERFACE
-    ├── main.cpp (CLI both platforms)
-    ├── gui.cpp (Windows GUI only)
-    └── win32/ (Windows resources)
-```
-
----
-
-## Status Report
-
-### ✅ What's Good
-- Core algorithm is mathematically rigorous and correct
-- Proven 2x performance improvement in benchmarks
-- Well-designed, maintainable architecture
-- Both versions production-ready
-- No critical bugs
-- Properly implements SD Association spec
-
-### ✅ What We Fixed
-- **PRNG (Windows)**: Now uses Windows CNG crypto API instead of weak `rand()`
-  - Was: Predictable disk signatures
-  - Now: Cryptographically secure (matches Linux version)
-  - Status: COMPLETE
-
-### ℹ️ What's Minor
-- **GUI aging**: Windows GUI may need updates for latest Windows versions (low priority)
-
----
-
-## For Users
-
-**Use either version for your OS.** Both work correctly and produce identical formatting results.
-
-```bash
-# Linux
-sudo sdFormatLinux -l "LABEL" /dev/mmcblkX
-
-# Windows
-sdFormatWindows.exe --help
-# Or use the GUI
-```
-
-Both versions give you:
-- ✅ 2x faster performance vs standard formatters
-- ✅ Maximum SD card lifespan
-- ✅ SD Association spec compliance
-
----
-
-## For Maintainers
-
-### Quick Rules
-1. **Core algorithm files** (fat.cpp, exfat.cpp, buffered_fs_writer.cpp): **Must stay identical**
-   - If changed, update both versions
-   - Test on both platforms
-   - Release together
-
-2. **Platform files** (blockdev.cpp, Makefile, gui.cpp): **Can evolve independently**
-   - Fix platform-specific issues separately
-   - No coordination needed with other platform
-
-3. **Build & verify**:
-   ```bash
-   cd legacy/sdFormatLinux && make
-   cd ../sdFormatWindows && make
-   ```
-
-### Maintenance Checklist (Monthly)
-- [ ] Check for GitHub issues/PRs
-- [ ] Assess: Category A (core) or B/C (platform)?
-- [ ] Category A: Fix both, test both, release both
-- [ ] Category B/C: Fix relevant platform, test, release
-- [ ] Update documentation
-- [ ] Merge approved changes
-
-### Critical Bug Process
-1. Bug reported → Assess which files affected
-2. Core algorithm affected? → Fix both versions
-3. Platform-specific? → Fix that platform only
-4. Add regression test
-5. Release update
-
-**Effort**: ~1-2 hours/month for conservative maintenance
-
----
+The unified command-line program does not currently include the legacy Windows GUI. Legacy sources are not automatically synchronized with the shared core.
 
 ## Building
 
-### Linux
-```bash
-cd legacy/sdFormatLinux
-make
-sudo ./sdFormatLinux -h
-```
-**Requires**: GCC, standard C/C++ libraries, POSIX headers
+CMake 3.16 or later and a C++20 compiler are required. The CMake configuration selects an implementation for the target operating system. These commands describe the intended build; a successful build on every platform is not yet verified.
 
-### Windows
-```bash
-cd legacy/sdFormatWindows
-make
-./sdFormatWindows.exe --help
-```
-**Requires**: MinGW-w64, Windows SDK headers
-
----
-
-## How the Algorithm Works (Technical Overview)
-
-### The Problem
-Formatters that treat SD cards like spinning disks:
-```
-Write 4 KB file
-  ↓
-Controller: "That's in the middle of my 128 KB erase block!
-  1. Read 128 KB block
-  2. Modify the 4 KB
-  3. ERASE entire block (wear!)
-  4. Write back 128 KB"
-  ↓
-Result: 1 write = 32 erase cycles (card dies 32x sooner)
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
 ```
 
-### The Solution
-Align filesystem to erase blocks:
-```
-1. Detect card capacity
-2. Look up erase block size (2–128 KB)
-3. Align partition/FAT/data to block boundaries
-4. Set cluster size ≥ erase block size
-  ↓
-Result: Small writes stay within single block
-        1 write = 1 erase cycle (optimal)
-```
+With a single-configuration generator, the executable is typically `build/sdFormat` on Linux or macOS and `build/sdFormat.exe` on Windows. With Visual Studio's multi-configuration generator it is typically `build/Release/sdFormat.exe`. Run the executable with `--help` to display its options; `--help` does not format a device.
 
-### Capacity-Aware Optimization
-Larger cards get larger cluster sizes (e.g., 64 KB on 32GB cards, 256 KB on 128GB).
-Why? Larger FAT table needs to fit in fewer erase blocks for optimal wear distribution.
+### Options
 
----
+| Option | Meaning |
+| --- | --- |
+| `-l`, `--label` | Set a volume label, subject to filesystem-specific validation |
+| `-e`, `--erase` | Request `trim` or `secure`; behavior varies by backend and is not verified |
+| `-f`, `--force-fat32` | Select FAT32 instead of exFAT for larger cards |
+| `-c`, `--capacity` | Use a smaller capacity in 512-byte sectors when within the accepted range |
+| `-b`, `--big-clusters` | With forced FAT32, increase logical sector size on larger cards; compatibility is not guaranteed |
+| `-v`, `--verbose` | Display additional information |
+| `-h`, `--help` | Display help |
 
-## Common Questions
+**Do not treat `--erase` as a secure wipe.** The current macOS implementation only requests a cache synchronization, while the Windows implementation requests a volume dismount; neither implements the requested erase operation. Linux discard support depends on the device and driver.
 
-**Q: Can I use the Windows version instead of Linux?**  
-A: Yes. Same algorithm, Windows has optional GUI. Linux is CLI-only.
+## Tests and CI
 
-**Q: If I fix a bug in one version, do I need to fix the other?**  
-A: Depends. If it's in fat.cpp or exfat.cpp → YES, fix both. Otherwise → no.
+After building, run the current test from the build directory:
 
-**Q: What if Windows 11 breaks the GUI?**  
-A: Update gui.cpp/win32/. No need to touch Linux. Low priority.
-
-**Q: Should I merge these into one repository?**  
-A: Eventually yes, but requires refactoring. If not actively developed, keep separate.
-
-**Q: Is there a security issue with the PRNG?**  
-A: Was weak, now fixed. Windows uses CNG crypto API (same security as Linux getrandom).
-
----
-
-## File Synchronization
-
-### Must Stay Identical
-```bash
-# Verify these are always the same:
-diff legacy/sdFormatLinux/source/fat.cpp legacy/sdFormatWindows/source/fat.cpp
-diff legacy/sdFormatLinux/source/exfat.cpp legacy/sdFormatWindows/source/exfat.cpp
-diff legacy/sdFormatLinux/source/buffered_fs_writer.cpp legacy/sdFormatWindows/source/buffered_fs_writer.cpp
+```sh
+cd build
+ctest -C Release --output-on-failure
 ```
 
-### Sync Checklist (When Updating Core Algorithm)
-- [ ] Edit both versions
-- [ ] Verify diff output is empty
-- [ ] Test on Linux with 3+ card sizes
-- [ ] Test on Windows with 3+ card sizes
-- [ ] Update version in both README files
-- [ ] Document change in both
-- [ ] Commit: "sync: fat.cpp both platforms"
+The only current test is a type-size smoke test; it does not validate formatted filesystems, platform safety, or hardware compatibility. The [GitHub Actions workflow](.github/workflows/build.yml) attempts builds and this test on Linux, Windows, and macOS for pushes to `main` or `develop` and pull requests targeting `main`. It does not publish binaries. Passing CI would not establish that formatting is safe or SD-compliant.
 
----
+## License
 
-## Architecture Decisions
-
-### Why Keep Separate Repositories?
-✅ Simpler per-platform build  
-✅ Each platform gets native UI  
-✅ Lower contribution barrier  
-⚠️ Manual sync required for core
-
-### If Becoming Actively Developed
-Consider single repository:
-```
-sdFormat/
-├── core/              # Shared algorithm
-├── platform/linux/    # POSIX-specific
-├── platform/windows/  # Win32-specific
-└── tests/            # Shared tests
-```
-
----
-
-## Maintenance Tiers
-
-**Tier 1: Preservation** (Archive, don't touch)
-- Effort: 2-4 hours one-time
-- For: Historical reference
-
-**Tier 2: Conservative** (Recommended) ⭐
-- Monitor for issues, accept patches
-- Core algorithm sync on changes
-- Effort: 1-2 hours/month
-- For: Stable production code
-
-**Tier 3: Active Development**
-- Full features, continuous development
-- Effort: 10-20 hours/week
-- For: Active projects with users
-
----
-
-## Summary
-
-✅ **This project is production-ready and correct.**
-
-Both Linux and Windows versions implement the same proven algorithm for optimal SD card formatting. Without active development, treat it as mature infrastructure.
-
-**Choose your maintenance approach:**
-- **Just use it?** Go ahead, both work correctly
-- **Might modify?** Follow Tier 2 (Conservative) strategy
-- **Active development?** Follow Tier 3 (Active) strategy
-
-**Next steps:**
-1. Check if you're maintaining or just using
-2. Pick maintenance tier
-3. Document your choice
-4. Follow the monthly review checklist if maintaining
-
----
-
-**Status**: Complete, stable, production-ready  
-**Last Update**: December 19, 2024 (PRNG security fix applied)  
-**License**: MIT (see LICENSE.txt)
-
-
+This project is distributed under the [MIT license](LICENSE).
