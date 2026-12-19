@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2023 profi200
 
+#include <bit>
 #include <climits>
 #include <concepts>
 
@@ -42,34 +43,20 @@ constexpr static inline T roundUp(const T val, const T2 multiple) noexcept
 template <std::unsigned_integral T>
 constexpr static inline unsigned countLeadingZeros(const T val) noexcept
 {
-	if(val == static_cast<T>(0)) return BITWIDTHOF(T);
-
-	if constexpr(sizeof(T) == sizeof(unsigned long long))
-		return __builtin_clzll(val);
-	else if constexpr(sizeof(T) == sizeof(unsigned long))
-		return __builtin_clzl(val);
+	if constexpr(std::same_as<T, bool>)
+		return val ? BITWIDTHOF(T) - 1 : BITWIDTHOF(T);
 	else
-	{
-		static_assert(sizeof(T) <= sizeof(unsigned int), "Type too big for util::countLeadingZeros().");
-		return __builtin_clz(val) - (BITWIDTHOF(unsigned int) - BITWIDTHOF(T));
-	}
+		return static_cast<unsigned>(std::countl_zero(val));
 }
 
 // Safe count trailing zeros.
 template <std::unsigned_integral T>
 constexpr static inline unsigned countTrailingZeros(const T val) noexcept
 {
-	if(val == static_cast<T>(0)) return BITWIDTHOF(T);
-
-	if constexpr(sizeof(T) == sizeof(unsigned long long))
-		return __builtin_ctzll(val);
-	else if constexpr(sizeof(T) == sizeof(unsigned long))
-		return __builtin_ctzl(val);
+	if constexpr(std::same_as<T, bool>)
+		return val ? 0 : BITWIDTHOF(T);
 	else
-	{
-		static_assert(sizeof(T) <= sizeof(unsigned int), "Type too big for util::countTrailingZeros().");
-		return __builtin_ctz(val);
-	}
+		return static_cast<unsigned>(std::countr_zero(val));
 }
 
 // Divide and round up to smallest integer not less than the result. dividend must be >0.
