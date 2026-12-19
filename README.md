@@ -1,5 +1,20 @@
 # sdFormat: Unified Maintenance & Technical Guide
 
+## Modern Build (All Platforms)
+
+The repository now includes the first unified CMake build surface for Linux,
+Windows, and macOS:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/sdFormat --help
+```
+
+Platform-specific block-device implementations live in `src/impl/`, while the
+shared formatting algorithm lives in `src/core/`. The original Linux and
+Windows sources remain available under `legacy/` for reference.
+
 **Status**: Production-ready, stable, mature  
 **Platforms**: Linux (original) + Windows (fork)  
 **Purpose**: Format SD cards per SD Association spec with optimal flash memory alignment  
