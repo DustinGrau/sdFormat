@@ -62,6 +62,12 @@ ctest -C Release --output-on-failure
 
 The only current test is a type-size smoke test; it does not validate formatted filesystems, platform safety, or hardware compatibility. The [GitHub Actions workflow](.github/workflows/build.yml) attempts builds and this test on Linux, Windows, and macOS for pushes to `main` or `develop` and pull requests targeting `main`. It does not publish binaries. Passing CI would not establish that formatting is safe or SD-compliant.
 
+## Acknowledgements
+
+This project builds on [sdFormatLinux](https://github.com/profi200/sdFormatLinux) by profi200 and [sdFormatWindows](https://github.com/flashcarts/sdFormatWindows), its Windows fork. Thank you to their authors and contributors.
+
+The cross-platform refactoring is a collaboration with GitHub Copilot, an AI coding assistant.
+
 ## License
 
-This project is distributed under the [MIT license](LICENSE).
+This project is distributed under the [MIT license](LICENSE). Include the license and its copyright notices when distributing copies or substantial portions of the software, including binaries.
