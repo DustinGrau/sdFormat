@@ -63,15 +63,6 @@ int BlockDev::write(const void* buf, u64 sector, u64 count) noexcept
   return bytes == size ? 0 : ERROR_WRITE_FAULT;
 }
 
-int BlockDev::eraseAll(bool) const noexcept
-{
-  DWORD returned = 0;
-  if(!DeviceIoControl(m_handle, FSCTL_DISMOUNT_VOLUME,
-                      nullptr, 0, nullptr, 0, &returned, nullptr))
-    return static_cast<int>(GetLastError());
-  return 0;
-}
-
 void BlockDev::close() noexcept
 {
   if(m_handle != INVALID_HANDLE_VALUE)

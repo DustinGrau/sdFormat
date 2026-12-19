@@ -173,19 +173,6 @@ int BlockDev::write(const void *buf, const u64 sector, const u64 count) noexcept
 	return res;
 }
 
-int BlockDev::eraseAll(const bool secure) const noexcept
-{
-	int res = 0;
-	const u64 wholeRange[2] = {0, m_sectors * m_sectorSize};
-	if(ioctl(m_fd, (secure ? BLKSECDISCARD : BLKDISCARD), wholeRange) == -1)
-	{
-		res = errno;
-		perror("Failed to discard all data on device");
-	}
-
-	return res;
-}
-
 // TODO: Should we return any error that is not EINTR?
 void BlockDev::close(void) noexcept
 {

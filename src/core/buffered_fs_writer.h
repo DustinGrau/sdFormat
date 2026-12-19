@@ -103,19 +103,6 @@ public:
 	}
 
 	/**
-	 * @brief      Perform a TRIM/erase on the whole block device.
-	 *
-	 * @param[in]  secure  If true do a secure erase.
-	 *
-	 * @return     Returns 0 on success or errno.
-	 */
-	int eraseAll(const bool secure = false) noexcept
-	{
-		m_pos = 0;
-		return BlockDev::eraseAll(secure);
-	}
-
-	/**
 	 * @brief      Flushes the buffer and closes the block device.
 	 *
 	 * @return     Returns 0 on success or errno.

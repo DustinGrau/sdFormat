@@ -95,15 +95,6 @@ public:
 	int write(const void *buf, const u64 sector, const u64 count) noexcept;
 
 	/**
-	 * @brief      Perform a TRIM/erase on the whole block device.
-	 *
-	 * @param[in]  secure  If true do a secure erase. Currently unsupported by Linux.
-	 *
-	 * @return     Returns 0 on success or errno.
-	 */
-	int eraseAll(const bool secure = false) const noexcept;
-
-	/**
 	 * @brief      Closes the block device.
 	 */
 	void close(void) noexcept;

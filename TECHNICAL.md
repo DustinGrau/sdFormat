@@ -22,10 +22,10 @@ The public overview does not establish the exact alignment table or prove this p
 1. [`main.cpp`](src/main.cpp) parses options and calls `formatSd`.
 2. [`format.cpp`](src/core/format.cpp) opens the specified device through `BufferedFsWriter`, drops privileges where implemented, and obtains the reported capacity. It rejects capacities below 64 KiB; a valid lower capacity override can limit the layout.
 3. The formatter chooses a filesystem, cluster size, alignment, and geometry using its capacity table. It calculates layout parameters and checks some FAT/exFAT size and cluster constraints.
-4. It validates an optional label, optionally requests an erase operation, writes a single MBR partition, and initializes filesystem metadata.
+4. It validates an optional label, writes a single MBR partition, and initializes filesystem metadata.
 5. [`BufferedFsWriter`](src/core/buffered_fs_writer.h) buffers sequential writes and zero-fills gaps; its close operation writes remaining buffered data and closes the backend. It is an overwriting writer, not a read-modify-write interface.
 
-Formatting normally replaces metadata rather than securely erasing every data sector. A successful format is not evidence that previous data is unrecoverable. The code also does not verify the formatted filesystem by mounting or reading it back.
+Formatting destroys existing data by replacing metadata; it does not securely erase every data sector, and the unified CLI has no separate erase or secure-wipe option. A successful format is not evidence that previous data is unrecoverable. The code also does not verify the formatted filesystem by mounting or reading it back.
 
 ## Capacity and alignment policy
 
@@ -64,20 +64,20 @@ The active formatter uses the `BlockDev` interface in [`src/core/blockdev.h`](sr
 
 | Target | Current implementation | Important limitations |
 | --- | --- | --- |
-| Linux | Uses `lsblk` to screen devices, exclusive open, block-device ioctls, and positioned I/O. | Device screening and exclusive open do not establish complete safety; discard support depends on the device and driver. |
-| Windows | Opens a device with Win32 APIs and queries disk geometry. | The backend does not verify removable media or lock volumes before writing. Its erase path requests a dismount, not discard or secure erase. |
-| macOS | Opens the supplied path and queries its block count with a disk ioctl. | The backend does not enumerate or verify removable devices, validate 512-byte block size, or establish that volumes are unmounted. Its erase path synchronizes cache rather than erasing. |
+| Linux | Uses `lsblk` to screen devices, exclusive open, block-device ioctls, and positioned I/O. | Device screening and exclusive open do not establish complete safety. |
+| Windows | Opens a device with Win32 APIs and queries disk geometry. | The backend does not verify removable media or lock volumes before writing. |
+| macOS | Opens the supplied path and queries its block count with a disk ioctl. | The backend does not enumerate or verify removable devices, validate 512-byte block size, or establish that volumes are unmounted. |
 
-The core assumes 512-byte physical sectors. Platform-specific build, privilege, I/O, flush, mounted-volume, and error-handling behavior needs further validation before hardware use. In particular, do not interpret a successful Windows or macOS erase request as proof that any data was erased. On Linux, an unsupported discard may be reported and ignored by the formatter.
+The core assumes 512-byte physical sectors. Platform-specific build, privilege, I/O, flush, mounted-volume, and error-handling behavior needs further validation before hardware use.
 
 ## Verification still needed
 
-The current [smoke test](tests/test_smoke.cpp) checks only a type size. The following work is needed before claiming correctness or compliance:
+The current tests cover a type-size smoke check and CLI help and option handling. The following work is needed before claiming correctness or compliance:
 
 - Build and test the unified project on each supported toolchain and OS.
 - Compare FAT and exFAT output with known-good fixtures and filesystem validators across capacity boundaries and optional modes.
 - Check relevant SD File System Specification requirements, including protected-area handling and OEM parameters, against the implementation.
-- Test mounted-device protection, device identification, error paths, and erase semantics on each platform.
+- Test mounted-device protection, device identification, and error paths on each platform.
 - Perform controlled read/write and interoperability tests on disposable SD cards and representative readers. CI does not substitute for these tests.
 
 The legacy Linux README reports comparisons with the official formatter for some card sizes and records known differences; those historical observations do not validate the current unified code. See [`legacy/sdFormatLinux/README.md`](legacy/sdFormatLinux/README.md).

@@ -10,7 +10,6 @@ enum
 	ERR_INVALID_ARG   =  1,
 	ERR_DEV_OPEN      =  2,
 	ERR_DEV_TOO_SMALL =  3,
-	ERR_ERASE         =  4,
 	ERR_FORMAT_PARAMS =  5,
 	ERR_PARTITION     =  6,
 	ERR_FORMAT        =  7,

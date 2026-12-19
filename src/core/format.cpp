@@ -278,20 +278,6 @@ u32 formatSd(const char *const path, const std::string &label, const ArgFlags fl
 		}
 	}
 
-	if(flags.erase || flags.secErase)
-	{
-		verbosePuts("Erasing SD card...");
-
-		// Note: Linux doesn't support secure erase even if it's technically
-		//       possible by password locking the card and then forcing erase.
-		const int eraseRes = dev.eraseAll(flags.secErase);
-		if(eraseRes == EOPNOTSUPP)
-		{
-			fputs("SD card erase not supported. Ignoring.\n", stderr);
-		}
-		else if(eraseRes != 0) return ERR_ERASE;
-	}
-
 	// Create a new Master Boot Record and partition.
 	verbosePuts("Creating new partition table and partition...");
 	if(createMbrAndPartition(params, dev) != 0) return ERR_PARTITION;

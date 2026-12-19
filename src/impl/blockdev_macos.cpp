@@ -67,11 +67,6 @@ int BlockDev::write(const void* buf, u64 sector, u64 count) noexcept
   return 0;
 }
 
-int BlockDev::eraseAll(bool) const noexcept
-{
-  return ioctl(m_fd, DKIOCSYNCHRONIZECACHE) == -1 ? errno : 0;
-}
-
 void BlockDev::close() noexcept
 {
   if(m_fd == -1)

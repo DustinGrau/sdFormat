@@ -4,7 +4,7 @@ sdFormat is an SD card formatter being modernized from separate Linux and Window
 
 **Status: experimental migration, not production-ready.** The unified formatter and its platform backends have not been validated across all three operating systems or against real cards. Do not rely on it for valuable data. The [SD Association's formatter](https://www.sdcard.org/downloads/formatter/) is available for Windows and macOS.
 
-**Formatting is destructive.** It replaces the selected device's partition and filesystem information. Back up your data, verify the entire device path, and unmount its volumes before any formatting attempt. The current Windows and macOS backends do not provide verified protection against selecting the wrong device or writing to mounted volumes.
+**Formatting destroys existing data on the selected device.** It replaces the partition and filesystem information but does not securely erase data. Back up your data, verify the entire device path, and unmount its volumes before any formatting attempt. The current Windows and macOS backends do not provide verified protection against selecting the wrong device or writing to mounted volumes.
 
 ## How it works
 
@@ -42,14 +42,13 @@ With a single-configuration generator, the executable is typically `build/sdForm
 | Option | Meaning |
 | --- | --- |
 | `-l`, `--label` | Set a volume label, subject to filesystem-specific validation |
-| `-e`, `--erase` | Request `trim` or `secure`; behavior varies by backend and is not verified |
 | `-f`, `--force-fat32` | Select FAT32 instead of exFAT for larger cards |
 | `-c`, `--capacity` | Use a smaller capacity in 512-byte sectors when within the accepted range |
 | `-b`, `--big-clusters` | With forced FAT32, increase logical sector size on larger cards; compatibility is not guaranteed |
 | `-v`, `--verbose` | Display additional information |
 | `-h`, `--help` | Display help |
 
-**Do not treat `--erase` as a secure wipe.** The current macOS implementation only requests a cache synchronization, while the Windows implementation requests a volume dismount; neither implements the requested erase operation. Linux discard support depends on the device and driver.
+The unified CLI does not offer a separate erase or secure-wipe option.
 
 ## Tests and CI
 
@@ -60,7 +59,7 @@ cd build
 ctest -C Release --output-on-failure
 ```
 
-The only current test is a type-size smoke test; it does not validate formatted filesystems, platform safety, or hardware compatibility. The [GitHub Actions workflow](.github/workflows/build.yml) attempts builds and this test on Linux, Windows, and macOS for pushes to `main` or `develop` and pull requests targeting `main`. It does not publish binaries. Passing CI would not establish that formatting is safe or SD-compliant.
+The current tests cover a type-size smoke check and CLI help and option handling; they do not validate formatted filesystems, platform safety, or hardware compatibility. The [GitHub Actions workflow](.github/workflows/build.yml) attempts builds and these tests on Linux, Windows, and macOS for pushes to `main` or `develop` and pull requests targeting `main`. It does not publish binaries. Passing CI would not establish that formatting is safe or SD-compliant.
 
 ## Acknowledgements
 

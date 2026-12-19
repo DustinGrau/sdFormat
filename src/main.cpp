@@ -16,9 +16,10 @@ static void print_help()
 {
   puts("sdFormat 2.0.0\n"
        "Usage: sdFormat [OPTIONS...] DEVICE\n\n"
+       "WARNING: Formatting destroys existing data on the selected device.\n"
+       "Formatting does not securely erase data. Back up your data first.\n\n"
        "Options:\n"
        "  -l, --label LABEL        Volume label.\n"
-       "  -e, --erase TYPE         Erase the whole card (trim or secure).\n"
        "  -f, --force-fat32        Force FAT32 for SDXC cards.\n"
        "  -c, --capacity SECTORS   Override capacity for test devices.\n"
        "  -b, --big-clusters       Use larger logical sectors for forced FAT32.\n"
@@ -59,24 +60,6 @@ int main(int argc, char* const argv[])
       else
       {
         print_help();
-        return ERR_INVALID_ARG;
-      }
-    }
-    else if(std::strcmp(arg, "-e") == 0 || std::strcmp(arg, "--erase") == 0 ||
-            std::strncmp(arg, "--erase=", 8) == 0)
-    {
-      const char* erase_type = nullptr;
-      if(std::strncmp(arg, "--erase=", 8) == 0)
-        erase_type = arg + 8;
-      else if(++i < argc)
-        erase_type = argv[i];
-      if(erase_type != nullptr && std::strcmp(erase_type, "trim") == 0)
-        flags.erase = 1;
-      else if(erase_type != nullptr && std::strcmp(erase_type, "secure") == 0)
-        flags.secErase = 1;
-      else
-      {
-        std::fprintf(stderr, "Error: Invalid erase type.\n");
         return ERR_INVALID_ARG;
       }
     }
@@ -128,6 +111,7 @@ int main(int argc, char* const argv[])
   try
   {
     setVerboseMode(flags.verbose);
+    std::fprintf(stderr, "WARNING: Formatting %s destroys existing data and does not securely erase it.\n", device);
     return formatSd(device, label, flags, override_sectors);
   }
   catch(const std::exception& e)
