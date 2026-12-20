@@ -50,7 +50,11 @@ target_include_directories(sdFormat PRIVATE src/core src/platform)
 if(SDFORMAT_PLATFORM STREQUAL "linux")
   target_compile_definitions(sdFormat PRIVATE SDFORMAT_LINUX=1)
 elseif(SDFORMAT_PLATFORM STREQUAL "windows")
-  target_compile_definitions(sdFormat PRIVATE SDFORMAT_WINDOWS=1)
+  # Windows version macros: Set to Windows 7 (0x0601) to ensure the Standard Library
+  # and Windows headers use only APIs available in Windows 7+. Without these defines,
+  # the STL defaults to the latest Windows version and may pull in newer APIs like
+  # CreateFile2 (Windows 8+), breaking compatibility with Windows 7.
+  target_compile_definitions(sdFormat PRIVATE SDFORMAT_WINDOWS=1 _WIN32_WINNT=0x0601 WINVER=0x0601)
   target_link_libraries(sdFormat PRIVATE setupapi)
   if(MSVC)
     target_compile_options(sdFormat PRIVATE /W4)
