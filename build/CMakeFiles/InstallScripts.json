@@ -1,8 +1,0 @@
-{
-	"InstallScripts" : 
-	[
-		"/Users/dgrau/GitHub/sdFormat/build/cmake_install.cmake",
-		"/Users/dgrau/GitHub/sdFormat/build/tests/cmake_install.cmake"
-	],
-	"Parallel" : false
-}
