@@ -14,3 +14,7 @@ add_executable(test_device_info
 )
 target_include_directories(test_device_info PRIVATE ../src/core)
 add_test(NAME sdFormatDeviceInfoTest COMMAND test_device_info)
+
+add_executable(test_speed_test test_speed_test.cpp ../src/core/speed_test.cpp)
+target_include_directories(test_speed_test PRIVATE ../src/core)
+add_test(NAME sdFormatSpeedTest COMMAND test_speed_test)

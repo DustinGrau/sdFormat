@@ -31,7 +31,13 @@ Formatting destroys existing data by replacing metadata; it does not securely er
 
 `sdFormat --info DEVICE` opens the target read-only and reports its capacity, logical sector size, detected MBR or GPT partition entries, and filesystem signatures at partition starts. It recognizes common FAT, exFAT, NTFS, and ext-family signatures. For FAT and exFAT it also reports sector or cluster sizing when available. It can inspect a raw filesystem image file on platforms whose read-only backend supports regular files.
 
+On macOS, a directory passed to `--info` is resolved through `statfs` to its mounted `/dev/` volume before opening it read-only. This inspects the mounted volume itself; reporting the whole card's partition table requires its whole-disk device path. Non-device-backed mounts are rejected, and raw-device access may require elevated privileges.
+
 This is signature inspection, not filesystem validation: corrupted, unusual, encrypted, or unsupported layouts may be reported as unrecognized, and the tool does not mount filesystems, recover labels, or report health. It cannot reliably identify which program created the filesystem. GPT entries are bounded and parsed for display, but their CRCs are not verified. The mode does not write to the target and cannot be combined with formatting options.
+
+## Speed testing
+
+`sdFormat --test DIRECTORY` creates a uniquely named 256 MiB file exclusively in the chosen directory, writes block-specific deterministic data, flushes it, reads it back and verifies it, and removes it. Linux uses `O_DIRECT`, macOS uses `F_NOCACHE`, and Windows uses `FILE_FLAG_NO_BUFFERING`; errors requesting uncached I/O are reported rather than silently falling back. Timed writes include flush, while pattern generation and read verification are excluded from the respective I/O measurements. Filesystems or storage hardware may still cache data. Cleanup is attempted on errors, but an interrupted process or cleanup failure may leave the test file behind.
 
 ## Capacity and alignment policy
 
@@ -78,7 +84,7 @@ The core assumes 512-byte physical sectors. Platform-specific build, privilege, 
 
 ## Verification still needed
 
-The current tests cover a type-size smoke check, CLI help and option handling, and read-only inspection of a synthetic MBR/FAT16 image. The following work is needed before claiming correctness or compliance:
+The current tests cover a type-size smoke check, CLI help and option handling, read-only inspection of a synthetic MBR/FAT16 image, and a small speed-test file. The following work is needed before claiming correctness or compliance:
 
 - Build and test the unified project on each supported toolchain and OS.
 - Compare FAT and exFAT output with known-good fixtures and filesystem validators across capacity boundaries and optional modes.

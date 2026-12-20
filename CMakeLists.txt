@@ -24,6 +24,7 @@ set(CORE_SOURCES
   src/core/fat.cpp
   src/core/format.cpp
   src/core/mbr.cpp
+  src/core/speed_test.cpp
   src/core/verbose_printf.cpp
   src/core/vol_label.cpp
 )

@@ -17,8 +17,9 @@ int BlockDev::open(const char* const path, const bool rw) noexcept
   const int fd = ::open(path, rw ? (O_RDWR | O_EXCL) : O_RDONLY);
   if(fd == -1)
   {
+    const int res = errno;
     std::perror("Failed to open block device");
-    return errno;
+    return res;
   }
 
   uint64_t size = 0;

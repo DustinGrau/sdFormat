@@ -13,6 +13,13 @@
 #include <vector>
 
 #include "blockdev.h"
+#include "device_info.h"
+
+#ifdef __APPLE__
+#include <cerrno>
+#include <sys/mount.h>
+#include <sys/stat.h>
+#endif
 
 namespace {
 
@@ -61,9 +68,9 @@ bool read_bytes(const BlockDev& device, std::uint64_t byte_offset,
   const std::size_t leading_bytes =
       static_cast<std::size_t>(byte_offset - aligned_offset);
   if(first_sector >= device.getSectors() ||
-     length > std::numeric_limits<std::size_t>::max() - leading_bytes ||
+     length > (std::numeric_limits<std::size_t>::max)() - leading_bytes ||
      leading_bytes + length >
-         std::numeric_limits<std::uint64_t>::max() - (logical_sector_size - 1))
+         (std::numeric_limits<std::uint64_t>::max)() - (logical_sector_size - 1))
     return false;
 
   const std::uint64_t read_bytes =
@@ -71,7 +78,7 @@ bool read_bytes(const BlockDev& device, std::uint64_t byte_offset,
        logical_sector_size) * logical_sector_size;
   const std::uint64_t count = read_bytes / io_sector_bytes;
   if(count > device.getSectors() - first_sector ||
-     count > std::numeric_limits<std::size_t>::max() / io_sector_bytes)
+     count > (std::numeric_limits<std::size_t>::max)() / io_sector_bytes)
     return false;
 
   std::vector<std::uint8_t> sectors(static_cast<std::size_t>(count * io_sector_bytes));
@@ -101,7 +108,7 @@ std::string inspect_filesystem(const BlockDev& device, std::uint64_t first_lba)
 {
   const std::uint64_t logical_sector_size = device.getDeviceSectorSize();
   if(logical_sector_size == 0 ||
-     first_lba > std::numeric_limits<std::uint64_t>::max() / logical_sector_size)
+     first_lba > (std::numeric_limits<std::uint64_t>::max)() / logical_sector_size)
     return "unreadable";
 
   std::vector<std::uint8_t> boot;
@@ -181,7 +188,7 @@ bool read_gpt(const BlockDev& device, std::vector<Partition>& partitions)
   const std::uint32_t header_size = read_u32(header.data() + 12);
   if(header_size < 92 || header_size > header.size() ||
      entry_count > 4096 || entry_size < 128 || entry_size > 4096 ||
-     entries_lba > std::numeric_limits<std::uint64_t>::max() / logical_sector_size)
+     entries_lba > (std::numeric_limits<std::uint64_t>::max)() / logical_sector_size)
     return false;
 
   std::vector<Partition> gpt_partitions;
@@ -189,7 +196,7 @@ bool read_gpt(const BlockDev& device, std::vector<Partition>& partitions)
   {
     const std::uint64_t entry_offset = static_cast<std::uint64_t>(index) * entry_size;
     if(entries_lba * logical_sector_size >
-       std::numeric_limits<std::uint64_t>::max() - entry_offset)
+       (std::numeric_limits<std::uint64_t>::max)() - entry_offset)
       return false;
 
     std::vector<std::uint8_t> entry;
@@ -224,7 +231,7 @@ bool read_gpt(const BlockDev& device, std::vector<Partition>& partitions)
 
     const std::uint64_t first_lba = read_u64(entry.data() + 32);
     const std::uint64_t last_lba = read_u64(entry.data() + 40);
-    if(last_lba < first_lba || last_lba - first_lba == std::numeric_limits<std::uint64_t>::max())
+    if(last_lba < first_lba || last_lba - first_lba == (std::numeric_limits<std::uint64_t>::max)())
       return false;
     gpt_partitions.push_back({first_lba, last_lba - first_lba + 1,
                               std::move(type_name)});
@@ -235,13 +242,59 @@ bool read_gpt(const BlockDev& device, std::vector<Partition>& partitions)
 
 } // namespace
 
+#ifdef __APPLE__
+int resolveMacInfoTarget(const char* path, std::string& target)
+{
+  struct stat path_info{};
+  if(::stat(path, &path_info) == -1)
+  {
+    const int error = errno;
+    std::perror("Unable to inspect the requested path");
+    return error;
+  }
+  if(!S_ISDIR(path_info.st_mode))
+  {
+    target = path;
+    return 0;
+  }
+
+  struct statfs volume_info{};
+  if(::statfs(path, &volume_info) == -1)
+  {
+    const int error = errno;
+    std::perror("Unable to identify the mounted volume");
+    return error;
+  }
+  if(std::strncmp(volume_info.f_mntfromname, "/dev/", 5) != 0)
+  {
+    std::fprintf(stderr, "Unable to inspect '%s': its mounted volume source '%s' is not a local device.\n",
+                 path, volume_info.f_mntfromname);
+    return ENOTSUP;
+  }
+
+  target = volume_info.f_mntfromname;
+  return 0;
+}
+#endif
+
 int printDeviceInfo(const char* path)
 {
+  std::string target = path;
+#ifdef __APPLE__
+  const int resolve_result = resolveMacInfoTarget(path, target);
+  if(resolve_result != 0) return resolve_result;
+#endif
+
   BlockDev device;
-  const int open_result = device.open(path, false);
+  const int open_result = device.open(target.c_str(), false);
   if(open_result != 0)
   {
-    std::fprintf(stderr, "Unable to open device read-only (error %d).\n", open_result);
+    std::fprintf(stderr, "Unable to open '%s' read-only (error %d).\n",
+                 target.c_str(), open_result);
+#ifdef __APPLE__
+    if(open_result == EACCES || open_result == EPERM)
+      std::fputs("Reading a macOS device may require sudo.\n", stderr);
+#endif
     return open_result;
   }
   if(device.getDeviceSectorSize() == 0)
@@ -253,7 +306,9 @@ int printDeviceInfo(const char* path)
 
   const std::uint64_t total_sectors = device.getSectors();
   const std::uint64_t total_bytes = total_sectors * io_sector_bytes;
-  std::cout << "Device: " << path << "\n"
+  if(target != path)
+    std::cout << "Mounted directory: " << path << "\n";
+  std::cout << "Device: " << target << "\n"
             << "Capacity: " << total_bytes << " bytes (" << total_sectors
             << " 512-byte sectors)\n"
             << "Logical sector size (reported, or assumed for image files): "

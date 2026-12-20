@@ -37,6 +37,54 @@ cmake --build build --config Release
 
 With a single-configuration generator, the executable is typically `build/sdFormat` on Linux or macOS and `build/sdFormat.exe` on Windows. With Visual Studio's multi-configuration generator it is typically `build/Release/sdFormat.exe`. Run the executable with `--help` to display its options; `--help` does not format a device.
 
+## Using the command line
+
+Open Terminal on macOS/Linux or PowerShell on Windows, and change to the directory containing the downloaded executable. The examples below assume that directory; `./sdFormat` and `.\sdFormat.exe` mean “run the executable in the current directory.”
+
+On macOS/Linux, if the executable lacks permission to run, use `chmod +x ./sdFormat` first.
+
+| Action | Path to supply |
+| --- | --- |
+| Format | The **whole card's raw device**, not its mounted folder or a partition. This destroys existing data. |
+| `--info` | A raw device or disk image; on macOS, a mounted volume directory is also accepted. This does not write to the target. |
+| `--test` | A writable directory on the **mounted** card. The test writes and removes a temporary file. |
+
+### Find your card
+
+Use the system's device listing to identify your card by its size and mount point. **The examples use placeholders, not actual device names. Device numbers and letters can change.** Verify the whole card carefully; choosing a different disk for formatting can destroy its data.
+
+| OS | Find devices | Example whole-card raw device | Example mounted directory |
+| --- | --- | --- | --- |
+| macOS | `diskutil list` | `/dev/diskN` | `/Volumes/SDCARD` |
+| Linux | `lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS` | `/dev/sdX` or `/dev/mmcblkN` | `/media/USER/SDCARD` |
+| Windows PowerShell | `Get-Disk` and `Get-Partition` | `\\.\PhysicalDriveN` | `E:\` |
+
+Replace `N`, `X`, `USER`, `SDCARD`, and `E:` with your actual card's identifiers. For example, macOS `/dev/diskN` is the whole disk; `/dev/diskNs1` is one partition, and `/Volumes/SDCARD` is a mounted folder. On Windows, `E:\` is a mounted drive letter, not the whole raw disk.
+
+Raw device inspection and formatting may require administrator/root privileges. Formatting requires all volumes on the card to be unmounted; the current Windows and macOS implementations do not have verified mounted-volume safeguards.
+
+### Examples
+
+These are inspection and speed-test examples, not formatting commands. Replace each path with your card's actual path.
+
+```sh
+# macOS: inspect the mounted volume (sudo may be needed for device access)
+sudo ./sdFormat --info "/Volumes/SDCARD"
+# macOS: speed-test the mounted volume
+./sdFormat --test "/Volumes/SDCARD"
+
+# Linux: inspect the whole raw card and test its mounted filesystem
+sudo ./sdFormat --info /dev/sdX
+./sdFormat --test "/media/USER/SDCARD"
+```
+
+```powershell
+# Windows PowerShell: run device inspection as administrator
+.\sdFormat.exe --info '\\.\PhysicalDriveN'
+# Test a writable directory on the card's mounted drive
+.\sdFormat.exe --test 'E:\'
+```
+
 ### Options
 
 | Option | Meaning |
@@ -52,7 +100,15 @@ The unified CLI does not offer a separate erase or secure-wipe option.
 
 ### Read-only device inspection
 
-Use `sdFormat --info DEVICE` to report the device's capacity, logical sector size, detected MBR/GPT partition table, partition extents, and recognizable filesystem signatures such as FAT, exFAT, NTFS, or ext-family. This is a read-only inspection; filesystem identification is signature-based and may be reported as unrecognized. It cannot reliably identify which program created the filesystem, measure transfer speed, or determine filesystem health.
+Use `sdFormat --info PATH` to report the device's capacity, logical sector size, detected MBR/GPT partition table, partition extents, and recognizable filesystem signatures such as FAT, exFAT, NTFS, or ext-family. On Windows, disk image paths must be absolute. This is a read-only inspection; filesystem identification is signature-based and may be reported as unrecognized. It cannot reliably identify which program created the filesystem, measure transfer speed, or determine filesystem health.
+
+On macOS, a mounted volume path also works, for example `./sdFormat --info /Volumes/SDCARD`. This inspects that volume, not the whole card's partition table. Access to the underlying device may require `sudo`; use the whole-disk device path to inspect the card's partitions.
+
+### Speed test
+
+Run `sdFormat --test DIRECTORY`, where `DIRECTORY` is a writable directory on the mounted card. The test creates a new 256 MiB temporary file, writes known data, flushes it, reads and verifies the contents, reports sequential write and read speeds, then deletes the file. It needs at least 256 MiB of free space and does not format the card. File creation and writes do modify the filesystem and consume flash write cycles.
+
+The test requests uncached I/O and reports an error if the operating system rejects that request. Write speed includes flushing; read speed excludes data verification. Pattern generation is excluded from both measurements. Filesystem, device, or controller caching may still affect results. If interrupted or cleanup fails, the reported temporary file may need manual removal.
 
 ## Tests and CI
 
@@ -63,7 +119,7 @@ cd build
 ctest -C Release --output-on-failure
 ```
 
-The current tests cover a type-size smoke check, CLI help and option handling, and read-only inspection of a synthetic MBR/FAT16 image. They do not validate formatted filesystems, platform safety, or hardware compatibility. The [GitHub Actions workflow](.github/workflows/build.yml) runs builds and these tests on Linux, Windows, and macOS for pushes to `main` or `develop` and pull requests targeting `main`. Passing CI would not establish that formatting is safe or SD-compliant.
+The current tests cover a type-size smoke check, CLI help and option handling, read-only inspection of a synthetic MBR/FAT16 image, and a small speed-test file. They do not validate formatted filesystems, platform safety, or hardware compatibility. The [GitHub Actions workflow](.github/workflows/build.yml) runs builds and these tests on Linux, Windows, and macOS for pushes to `main` or `develop` and pull requests targeting `main`. Passing CI would not establish that formatting is safe or SD-compliant.
 
 ### Downloading test binaries
 

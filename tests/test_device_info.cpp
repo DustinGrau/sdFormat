@@ -10,6 +10,11 @@
 
 #include "device_info.h"
 
+#ifdef __APPLE__
+#include <cerrno>
+#include <sys/mount.h>
+#endif
+
 static void write_u16(std::vector<unsigned char>& image, std::size_t offset,
                       unsigned value)
 {
@@ -53,6 +58,31 @@ int main()
     if(!file || !file.write(reinterpret_cast<const char*>(image.data()), image.size()))
       return 1;
   }
+
+#ifdef __APPLE__
+  std::string target;
+  if(resolveMacInfoTarget(path.string().c_str(), target) != 0 || target != path.string())
+  {
+    std::cerr << "A regular image file was not preserved as the inspection target.\n";
+    return 1;
+  }
+
+  const auto dir = path.parent_path();
+  struct statfs volume_info{};
+  if(::statfs(dir.c_str(), &volume_info) != 0)
+  {
+    std::perror("Could not inspect test directory mount");
+    return 1;
+  }
+  const int resolve_result = resolveMacInfoTarget(dir.string().c_str(), target);
+  if((std::strncmp(volume_info.f_mntfromname, "/dev/", 5) == 0 &&
+      (resolve_result != 0 || target != volume_info.f_mntfromname)) ||
+     (std::strncmp(volume_info.f_mntfromname, "/dev/", 5) != 0 && resolve_result != ENOTSUP))
+  {
+    std::cerr << "Mounted directory did not resolve to its device source.\n";
+    return 1;
+  }
+#endif
 
   std::ostringstream report;
   std::streambuf* previous_output = std::cout.rdbuf(report.rdbuf());
