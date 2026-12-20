@@ -34,6 +34,14 @@ std::string readableSize(std::uint64_t bytes)
 
 std::string quoteForShell(const std::string& value)
 {
+#ifndef _WIN32
+  if(!value.empty() && value[0] != '-' &&
+     std::all_of(value.begin(), value.end(), [](unsigned char c) {
+       return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+              (c >= '0' && c <= '9') || c == '/' || c == '.' || c == '_' || c == '-';
+     }))
+    return value;
+#endif
   std::string quoted = "'";
   for(char c : value)
   {
@@ -61,7 +69,7 @@ int printSdCards(const char* executable)
     return result;
 
   if(cards.empty())
-    std::cout << "No SD cards positively identified.\n";
+    std::cout << "No SD cards found.\n";
   else
   {
 #ifdef _WIN32
@@ -74,35 +82,39 @@ int printSdCards(const char* executable)
     });
     std::cout << "Identified SD cards:\n";
 #ifdef _WIN32
-    std::cout << "Commands below are for PowerShell.\n";
+    std::cout << "Run PowerShell as administrator if card access is denied.\n";
+#else
+    std::cout << "sudo requests administrator access to the card.\n";
 #endif
     for(const SdCard& card : cards)
     {
-      std::cout << "\nCard device (for --info or formatting): " << card.device << "\n"
+      std::cout << "\nPATH: " << card.device << "\n"
                 << "Size: " << (card.size_bytes ? readableSize(*card.size_bytes) : "unavailable") << "\n";
 #ifdef _WIN32
-      std::cout << "  Check the card's format (read-only; administrator access may be required):\n"
-                << "    " << command << " --info " << quoteForShell(card.device) << "\n";
+      std::cout << "  Info (read-only): " << command << " --info "
+                << quoteForShell(card.device) << "\n";
 #else
-      std::cout << "  Check the card's format (read-only; sudo grants access to the device):\n"
-                << "    sudo " << command << " --info " << quoteForShell(card.device) << "\n";
+      std::cout << "  Info (read-only): sudo " << command << " --info "
+                << quoteForShell(card.device) << "\n";
 #endif
-      if(card.mounted_volumes.empty() && card.mounts_available)
-        std::cout << "Mounted card folders (for --test): none found. "
-                     "Make sure the card is mounted.\n";
-      else
-        for(const std::string& volume : card.mounted_volumes)
-        {
-          std::cout << "Mounted card folder (for --test): " << volume << "\n"
-                    << "  Test speed (needs 256 MiB free; writes and verifies a temporary file,\n"
-                    << "  then removes it when finished):\n"
-                    << "    " << command << " --test " << quoteForShell(volume) << "\n";
-        }
       if(!card.mounts_available)
-        std::cout << "Mounted card folders (for --test): unavailable or incomplete\n";
+        std::cout << "  Test: cannot identify the mounted card location.\n";
+      else if(card.mounted_volumes.empty())
+        std::cout << "  Test: mount the card first.\n";
+      else
+      {
+#ifdef _WIN32
+        std::cout << "  Test (temporary 64 MiB file): " << command
+#else
+        std::cout << "  Test (temporary 64 MiB file): sudo " << command
+#endif
+                  << " --test " << quoteForShell(card.device) << "\n";
+        if(card.mounted_volumes.size() > 1)
+          std::cout << "  Multiple locations found; the test uses the first.\n";
+      }
     }
   }
   std::cout << "\nSome card readers do not identify their media as SD and may not appear.\n"
-            << "Verify the device and back up your data before formatting.\n";
+            << "Verify PATH and back up your data before formatting.\n";
   return 0;
 }

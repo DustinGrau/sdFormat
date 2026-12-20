@@ -5,8 +5,10 @@
 #include <setupapi.h>
 #include <winioctl.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -132,6 +134,7 @@ int findSdCards(std::vector<SdCard>& cards)
     return 0;
   }
   bool mount_warning = false;
+  std::vector<std::tuple<std::size_t, DWORD, std::string>> locations;
   for(unsigned index = 0; index < 26; ++index)
   {
     if((drives & (1UL << index)) == 0)
@@ -165,9 +168,16 @@ int findSdCards(std::vector<SdCard>& cards)
       continue;
     for(const auto& disk : disk_numbers)
       if(disk.first == device_number.DeviceNumber)
-        cards[disk.second].mounted_volumes.push_back(
-            std::string(1, static_cast<char>('A' + index)) + ":\\");
+      {
+        const DWORD partition = device_number.PartitionNumber == static_cast<DWORD>(-1)
+                                    ? 0 : device_number.PartitionNumber;
+        locations.emplace_back(disk.second, partition,
+                               std::string(1, static_cast<char>('A' + index)) + ":\\");
+      }
   }
+  std::sort(locations.begin(), locations.end());
+  for(const auto& location : locations)
+    cards[std::get<0>(location)].mounted_volumes.push_back(std::get<2>(location));
   if(mount_warning)
   {
     std::fputs("Warning: some mounted drives could not be identified.\n", stderr);

@@ -28,67 +28,33 @@ The unified command-line program does not currently include the legacy Windows G
 
 ## Building
 
-CMake 3.16 or later and a C++20 compiler are required. The CMake configuration selects an implementation for the target operating system. These commands describe the intended build; a successful build on every platform is not yet verified.
+CMake 3.16 or later and a C++20 compiler are required. In a terminal, change to the repository's root directory—the one containing `CMakeLists.txt`—before running these commands:
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
 
-With a single-configuration generator, the executable is typically `build/sdFormat` on Linux or macOS and `build/sdFormat.exe` on Windows. With Visual Studio's multi-configuration generator it is typically `build/Release/sdFormat.exe`. Run the executable with `--help` to display its options; `--help` does not format a device.
+The first command configures the project and generates build files in the `build` directory. The second builds the `sdFormat` executable in Release mode. With a single-configuration generator, find it at `build/sdFormat` on Linux or macOS, or `build/sdFormat.exe` on Windows. With Visual Studio's multi-configuration generator, find it at `build/Release/sdFormat.exe`. Run the executable with `--help` to display its options; `--help` does not format a device.
 
 ## Using the command line
 
-Open Terminal on macOS/Linux or PowerShell on Windows, and change to the directory containing the downloaded executable. The examples below assume that directory; `./sdFormat` and `.\sdFormat.exe` mean “run the executable in the current directory.”
+Open Terminal on macOS/Linux or PowerShell on Windows, and change to the folder containing the executable. Run `./sdFormat --list` on macOS/Linux or `.\sdFormat.exe --list` on Windows. The output shows each card's `PATH` and commands to inspect or test it.
 
-On macOS/Linux, if the executable lacks permission to run, use `chmod +x ./sdFormat` first.
-
-| Action | Path to supply |
+| Command | Action |
 | --- | --- |
-| `--list` | No path needed. Lists devices positively identified as SD cards. |
-| Format | The **whole card's raw device**, not its mounted folder or a partition. This destroys existing data. |
-| `--info` | A raw device or disk image; on macOS, a mounted volume directory is also accepted. This does not write to the target. |
-| `--test` | A writable directory on the **mounted** card. The test writes and removes a temporary file. |
+| `sdFormat --list` | Find cards. |
+| `sdFormat --info PATH` | Show card information without modifying it. |
+| `sdFormat --test PATH` | Test speed using a temporary file. |
+| `sdFormat [OPTIONS...] PATH` | Format the card, destroying existing data. |
 
-### Find your card
+Use the **same PATH from `--list`** for each command. Card access may require `sudo` on macOS/Linux or an administrator PowerShell on Windows. The test needs the card mounted; formatting requires it unmounted. The current formatter's mounted-card safeguards are not verified.
 
-Run `./sdFormat --list` on macOS/Linux or `.\sdFormat.exe --list` in Windows PowerShell. This read-only command lists identified SD cards with their device paths, sizes, and detected mounted card folders. It also shows commands for inspecting each card and testing each mounted folder. Use the card device for whole-card `--info` or formatting, and a mounted card folder for `--test`. Listing does not open cards for writing or format them.
+On macOS, close files on the card and run `diskutil unmountDisk PATH` before formatting, replacing `PATH` with the card path from `--list`. This unmounts the card without ejecting it.
 
-The list includes only devices the operating system identifies as SD cards. Some readers present cards as generic USB storage, so a card may not appear. An empty list does not prove that no card is connected. Mounted paths may also be unavailable, depending on the operating system and permissions.
+The list includes only cards the operating system identifies as SD; some USB readers may not be recognized. For compatibility, `--test` also accepts a writable mounted folder. Formatting must use the card PATH, not a folder or partition.
 
-Alternatively, use the system's device listing to identify your card by its size and mount point. **The examples use placeholders, not actual device names. Device numbers and letters can change.** Verify the whole card carefully; choosing a different disk for formatting can destroy its data.
-
-| OS | Find devices | Example whole-card raw device | Example mounted directory |
-| --- | --- | --- | --- |
-| macOS | `diskutil list` | `/dev/diskN` | `/Volumes/SDCARD` |
-| Linux | `lsblk -o NAME,SIZE,TYPE,MOUNTPOINTS` | `/dev/sdX` or `/dev/mmcblkN` | `/media/USER/SDCARD` |
-| Windows PowerShell | `Get-Disk` and `Get-Partition` | `\\.\PhysicalDriveN` | `E:\` |
-
-Replace `N`, `X`, `USER`, `SDCARD`, and `E:` with your actual card's identifiers. For example, macOS `/dev/diskN` is the whole disk; `/dev/diskNs1` is one partition, and `/Volumes/SDCARD` is a mounted folder. On Windows, `E:\` is a mounted drive letter, not the whole raw disk.
-
-Raw device inspection and formatting may require administrator/root privileges. Formatting requires all volumes on the card to be unmounted; the current Windows and macOS implementations do not have verified mounted-volume safeguards.
-
-### Examples
-
-These are inspection and speed-test examples, not formatting commands. Replace each path with your card's actual path.
-
-```sh
-# macOS: inspect the mounted volume (sudo may be needed for device access)
-sudo ./sdFormat --info "/Volumes/SDCARD"
-# macOS: speed-test the mounted volume
-./sdFormat --test "/Volumes/SDCARD"
-
-# Linux: inspect the whole raw card and test its mounted filesystem
-sudo ./sdFormat --info /dev/sdX
-./sdFormat --test "/media/USER/SDCARD"
-```
-
-```powershell
-# Windows PowerShell: run device inspection as administrator
-.\sdFormat.exe --info '\\.\PhysicalDriveN'
-# Test a writable directory on the card's mounted drive
-.\sdFormat.exe --test 'E:\'
-```
+Card paths can change after reconnecting. Check `--list` and back up your data before formatting. On macOS/Linux, if the executable cannot run, use `chmod +x ./sdFormat`.
 
 ### Options
 
@@ -112,7 +78,7 @@ On macOS, a mounted volume path also works, for example `./sdFormat --info /Volu
 
 ### Speed test
 
-Run `sdFormat --test DIRECTORY`, where `DIRECTORY` is a writable directory on the mounted card. The test creates a new 256 MiB temporary file, writes known data, flushes it, reads and verifies the contents, reports sequential write and read speeds, then deletes the file. It needs at least 256 MiB of free space and does not format the card. File creation and writes do modify the filesystem and consume flash write cycles.
+Run `sdFormat --test PATH` using the card PATH from `--list`. The card must be mounted; if multiple locations are mounted, the test reports that it uses the first. The test creates a new 64 MiB temporary file, writes known data, flushes it, reads and verifies the contents, reports sequential write and read speeds, then deletes the file. It shows progress during writing and reading. It needs at least 64 MiB of free space and does not format the card. File creation and writes do modify the filesystem and consume flash write cycles.
 
 The test requests uncached I/O and reports an error if the operating system rejects that request. Write speed includes flushing; read speed excludes data verification. Pattern generation is excluded from both measurements. Filesystem, device, or controller caching may still affect results. If interrupted or cleanup fails, the reported temporary file may need manual removal.
 

@@ -31,7 +31,7 @@ Formatting destroys existing data by replacing metadata; it does not securely er
 
 `sdFormat --list` enumerates devices without writing to them. Linux checks the kernel's MMC device type for `SD`, macOS checks the Disk Arbitration protocol and removable-media properties, and Windows checks the storage device bus type for SD. This intentionally excludes devices not positively identified as SD, including some USB card readers; mounted-volume paths are best-effort.
 
-`sdFormat --info DEVICE` opens the target read-only and reports its capacity, logical sector size, detected MBR or GPT partition entries, and filesystem signatures at partition starts. It recognizes common FAT, exFAT, NTFS, and ext-family signatures. For FAT and exFAT it also reports sector or cluster sizing when available. It can inspect a raw filesystem image file on platforms whose read-only backend supports regular files.
+`sdFormat --info PATH` opens the target read-only and reports its capacity, logical sector size, detected MBR or GPT partition entries, and filesystem signatures at partition starts. It recognizes common FAT, exFAT, NTFS, and ext-family signatures. For FAT and exFAT it also reports sector or cluster sizing when available. It can inspect a raw filesystem image file on platforms whose read-only backend supports regular files.
 
 On macOS, a directory passed to `--info` is resolved through `statfs` to its mounted `/dev/` volume. For a `/dev/disk...` block device, the inspection path is its matching `/dev/rdisk...` character device, validated by device number and opened read-only. This inspects the mounted volume itself; reporting the whole card's partition table requires its whole-disk device path. Non-device-backed mounts are rejected, and raw-device access may require elevated privileges.
 
@@ -39,7 +39,7 @@ This is signature inspection, not filesystem validation: corrupted, unusual, enc
 
 ## Speed testing
 
-`sdFormat --test DIRECTORY` creates a uniquely named 256 MiB file exclusively in the chosen directory, writes block-specific deterministic data, flushes it, reads it back and verifies it, and removes it. Linux uses `O_DIRECT`, macOS uses `F_NOCACHE`, and Windows uses `FILE_FLAG_NO_BUFFERING`; errors requesting uncached I/O are reported rather than silently falling back. Timed writes include flush, while pattern generation and read verification are excluded from the respective I/O measurements. Filesystems or storage hardware may still cache data. Cleanup is attempted on errors, but an interrupted process or cleanup failure may leave the test file behind.
+`sdFormat --test PATH` resolves a listed card to its first mounted partition in partition-number order, warning if multiple locations are mounted. It also accepts a mounted directory directly. If mount discovery is incomplete or the card is not mounted, it fails rather than guessing. It creates a uniquely named 64 MiB file exclusively in the selected directory, writes block-specific deterministic data, flushes it, reads it back and verifies it, and removes it. Linux uses `O_DIRECT`, macOS uses `F_NOCACHE`, and Windows uses `FILE_FLAG_NO_BUFFERING`; errors requesting uncached I/O are reported rather than silently falling back. Timed writes include flush, while progress reporting, pattern generation, and read verification are excluded from the respective I/O measurements. Filesystems or storage hardware may still cache data. Cleanup is attempted on errors, but an interrupted process or cleanup failure may leave the test file behind.
 
 ## Capacity and alignment policy
 

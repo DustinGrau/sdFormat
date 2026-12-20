@@ -198,7 +198,7 @@ bool close_file(FileHandle handle)
 
 } // namespace
 
-int runSpeedTest(const char* directory, std::uint64_t size_bytes)
+int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* display_path)
 {
   if(size_bytes == 0 || size_bytes % chunk_size != 0)
   {
@@ -210,17 +210,14 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes)
   const std::filesystem::path dir(directory);
   if(!std::filesystem::is_directory(dir, error))
   {
-    std::fprintf(stderr, "Error: Test target is not an accessible directory: %s%s%s\n",
+    std::fprintf(stderr, "Error: Cannot access the test location: %s%s%s\n",
                  directory, error ? ": " : "", error ? error.message().c_str() : "");
-    std::fputs("Use a writable mounted card folder for --test, not a device.\n"
-#ifdef _WIN32
-               "From the program's folder, run .\\sdFormat.exe --list to find card folders.\n",
-#else
-               "From the program's folder, run ./sdFormat --list to find card folders.\n",
-#endif
-               stderr);
     return 1;
   }
+
+  const std::uint64_t blocks = size_bytes / chunk_size;
+  std::cout << "Testing " << (display_path ? display_path : directory)
+            << " with " << blocks << " MiB (uncached I/O requested).\n" << std::flush;
 
   std::vector<unsigned char> expected_storage(chunk_size + alignment);
   std::vector<unsigned char> actual_storage(chunk_size + alignment);
@@ -247,6 +244,7 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes)
     return 1;
   }
 
+  std::cout << "Temporary file: " << path.string() << '\n' << std::flush;
   bool ok = true;
 #ifdef __APPLE__
   if(::fcntl(handle, F_NOCACHE, 1) == -1)
@@ -256,27 +254,43 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes)
   }
 #endif
 
-  const std::uint64_t blocks = size_bytes / chunk_size;
-  std::cout << "Testing " << directory << " with " << size_bytes / chunk_size
-            << " MiB (uncached I/O requested).\n"
-            << "Temporary file: " << path.string() << '\n' << std::flush;
   std::chrono::steady_clock::duration write_time{};
   std::chrono::steady_clock::duration read_time{};
+  const std::uint64_t progress_interval = (blocks + 3) / 4;
+  auto last_progress = std::chrono::steady_clock::now();
+  const auto report_progress = [&](const char* label, std::uint64_t completed) {
+    const auto now = std::chrono::steady_clock::now();
+    if(completed == blocks || completed % progress_interval == 0 ||
+       now - last_progress >= std::chrono::seconds(2))
+    {
+      std::cout << label << completed << "/" << blocks << " MiB\n" << std::flush;
+      last_progress = now;
+    }
+  };
+  if(ok)
+    std::cout << "Writing test data...\n" << std::flush;
   for(std::uint64_t block = 0; ok && block < blocks; ++block)
   {
     fill_pattern(expected, block);
     const auto start = std::chrono::steady_clock::now();
     ok = write_block(handle, expected);
     write_time += std::chrono::steady_clock::now() - start;
+    if(ok) report_progress("Written: ", block + 1);
   }
   if(ok)
   {
+    std::cout << "Flushing test data...\n" << std::flush;
     const auto start = std::chrono::steady_clock::now();
     ok = sync_file(handle);
     write_time += std::chrono::steady_clock::now() - start;
   }
 
-  if(ok) ok = rewind_file(handle);
+  if(ok)
+  {
+    std::cout << "Reading and verifying test data...\n" << std::flush;
+    ok = rewind_file(handle);
+    last_progress = std::chrono::steady_clock::now();
+  }
   for(std::uint64_t block = 0; ok && block < blocks; ++block)
   {
     const auto start = std::chrono::steady_clock::now();
@@ -290,8 +304,10 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes)
                    static_cast<unsigned long long>(block));
       ok = false;
     }
+    if(ok) report_progress("Read and verified: ", block + 1);
   }
   if(!close_file(handle)) ok = false;
+  std::cout << "Removing temporary file...\n" << std::flush;
   if(!std::filesystem::remove(path, error))
   {
     std::fprintf(stderr, "Error: Could not remove test file '%s'%s%s.\n",

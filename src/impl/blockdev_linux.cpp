@@ -145,7 +145,7 @@ int BlockDev::open(const char *const path, const bool rw) noexcept
 
 	if(res != 0)
 	{
-		perror("Failed to open block device");
+		perror("Failed to open path");
 		if(fd != -1) ::close(fd);
 	}
 	return res;

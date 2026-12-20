@@ -1,12 +1,25 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <initializer_list>
 #include <iostream>
 #include <sstream>
 #include <string>
 #include <system_error>
 
 #include "speed_test.h"
+
+static bool appearsInOrder(const std::string& text, std::initializer_list<const char*> messages)
+{
+  std::size_t position = 0;
+  for(const char* message : messages)
+  {
+    position = text.find(message, position);
+    if(position == std::string::npos) return false;
+    ++position;
+  }
+  return true;
+}
 
 int main()
 {
@@ -45,7 +58,7 @@ int main()
 
   std::ostringstream report;
   std::streambuf* previous_output = std::cout.rdbuf(report.rdbuf());
-  const int result = runSpeedTest(dir.string().c_str(), 2ULL * 1024 * 1024);
+  const int result = runSpeedTest(dir.string().c_str(), 2ULL * 1024 * 1024, "card-path");
   std::cout.rdbuf(previous_output);
 
   std::ifstream sentinel_file(sentinel);
@@ -58,7 +71,18 @@ int main()
 
   const std::string output = report.str();
   const bool valid = result == 0 && contents == "preserve" && only_sentinel &&
-                     output.find("with 2 MiB") != std::string::npos &&
+                     appearsInOrder(output, {
+                       "Testing card-path with 2 MiB",
+                       "Temporary file:",
+                       "Writing test data...",
+                       "Written: 1/2 MiB",
+                       "Written: 2/2 MiB",
+                       "Flushing test data...",
+                       "Reading and verifying test data...",
+                       "Read and verified: 1/2 MiB",
+                       "Read and verified: 2/2 MiB",
+                       "Removing temporary file..."
+                     }) &&
                      output.find("Write speed (including flush):") != std::string::npos &&
                      output.find("Read speed (excluding verification):") != std::string::npos &&
                      output.find("Data verification passed. Test file removed.") != std::string::npos;

@@ -38,14 +38,16 @@ int main()
       write(block / "mmcblk0/size", "2048\n") &&
       write(block / "mmcblk1/device/type", "MMC\n") &&
       write(block / "sda/device/type", "SD\n") &&
-      write(mounts, "/dev/mmcblk0p1 /mnt/My\\040Card vfat rw 0 0\n"
+      write(mounts, "/dev/mmcblk0p10 /mnt/Ten vfat rw 0 0\n"
+                    "/dev/mmcblk0p2 /mnt/Two vfat rw 0 0\n"
+                    "/dev/mmcblk0p1 /mnt/My\\040Card vfat rw 0 0\n"
                     "/dev/mmcblk1p1 /mnt/internal ext4 rw 0 0\n"
                     "/dev/mmcblk0p1x /mnt/not-a-partition vfat rw 0 0\n");
   std::vector<SdCard> cards;
   const bool listed = written && findSdCardsLinux(block, mounts, cards) == 0 &&
       cards.size() == 1 && cards[0].device == "/dev/mmcblk0" &&
       cards[0].size_bytes == 2048 * 512 &&
-      cards[0].mounted_volumes == std::vector<std::string>{"/mnt/My Card"};
+      cards[0].mounted_volumes == std::vector<std::string>{"/mnt/My Card", "/mnt/Two", "/mnt/Ten"};
 
   std::filesystem::remove(block / "mmcblk0/size", error);
   cards.clear();

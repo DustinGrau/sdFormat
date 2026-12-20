@@ -316,10 +316,10 @@ int printDeviceInfo(const char* path)
   if(open_result != 0)
   {
     std::fprintf(stderr, "Unable to open '%s' read-only (error %d).\n",
-                 target.c_str(), open_result);
+                 path, open_result);
 #ifdef __APPLE__
     if(open_result == EACCES || open_result == EPERM)
-      std::fputs("Reading a macOS device may require sudo.\n", stderr);
+      std::fputs("Access may require sudo.\n", stderr);
 #endif
     return open_result;
   }
@@ -332,9 +332,7 @@ int printDeviceInfo(const char* path)
 
   const std::uint64_t total_sectors = device.getSectors();
   const std::uint64_t total_bytes = total_sectors * io_sector_bytes;
-  if(target != path)
-    std::cout << "Requested path: " << path << "\n";
-  std::cout << "Device: " << target << "\n"
+  std::cout << "PATH: " << path << "\n"
             << "Capacity: " << total_bytes << " bytes (" << total_sectors
             << " 512-byte sectors)\n"
             << "Logical sector size (reported, or assumed for image files): "

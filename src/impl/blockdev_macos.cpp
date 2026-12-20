@@ -18,7 +18,10 @@ int BlockDev::open(const char* const path, const bool rw) noexcept
   if(fd == -1)
   {
     const int res = errno;
-    std::perror("Failed to open block device");
+    std::perror("Failed to open path");
+    if(rw && res == EBUSY)
+      std::fputs("The card may be in use. Close files on it and run "
+                 "'diskutil unmountDisk PATH' with the card PATH, then try again.\n", stderr);
     return res;
   }
 

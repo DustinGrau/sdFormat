@@ -20,6 +20,7 @@ message(STATUS "Building sdFormat for ${SDFORMAT_PLATFORM}")
 set(CORE_SOURCES
   src/core/buffered_fs_writer.cpp
   src/core/card_list.cpp
+  src/core/card_target.cpp
   src/core/device_info.cpp
   src/core/exfat.cpp
   src/core/fat.cpp

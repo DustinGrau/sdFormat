@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <limits>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "card_list_linux.h"
@@ -102,6 +104,7 @@ int findSdCardsLinux(const std::filesystem::path& block_devices,
     return 0;
   }
   std::string line;
+  std::vector<std::vector<std::pair<std::uint64_t, std::string>>> locations(cards.size());
   while(std::getline(mounts, line))
   {
     std::istringstream fields(line);
@@ -116,15 +119,39 @@ int findSdCardsLinux(const std::filesystem::path& block_devices,
     }
     source = unescapeMountField(source);
     mount = unescapeMountField(mount);
-    for(SdCard& card : cards)
-      if(isCardVolume(source, card.device))
-        card.mounted_volumes.push_back(mount);
+    for(std::size_t index = 0; index < cards.size(); ++index)
+    {
+      SdCard& card = cards[index];
+      if(!isCardVolume(source, card.device))
+        continue;
+      std::uint64_t partition = 0;
+      if(source != card.device)
+      {
+        const char* first = source.data() + card.device.size() + 1;
+        const char* last = source.data() + source.size();
+        const auto parsed = std::from_chars(first, last, partition);
+        if(parsed.ec != std::errc{} || parsed.ptr != last)
+        {
+          std::cerr << "Warning: unable to identify the order of mounted locations for "
+                    << card.device << ".\n";
+          card.mounts_available = false;
+          continue;
+        }
+      }
+      locations[index].emplace_back(partition, mount);
+    }
   }
   if(mounts.bad())
   {
     std::cerr << "Warning: unable to read mounted volumes.\n";
     for(SdCard& card : cards)
       card.mounts_available = false;
+  }
+  for(std::size_t index = 0; index < cards.size(); ++index)
+  {
+    std::sort(locations[index].begin(), locations[index].end());
+    for(const auto& location : locations[index])
+      cards[index].mounted_volumes.push_back(location.second);
   }
   return 0;
 }

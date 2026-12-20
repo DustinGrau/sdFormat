@@ -11,7 +11,7 @@ int findSdCards(std::vector<SdCard>& cards)
 {
   if(scenario == 1)
   {
-    cards.push_back({"/dev/disk2", 2048, {"/Volumes/My Card's"}});
+    cards.push_back({"/dev/disk2", 2048, {"/Volumes/Card 1", "/Volumes/Card 2"}});
     cards.push_back({"/dev/disk1", 1024, {}});
     cards.push_back({"/dev/disk3", std::nullopt, {}, false});
   }
@@ -39,28 +39,28 @@ int main()
   const std::string error_output = output.str();
   std::cout.rdbuf(previous);
 
-  if(empty_result != 0 || empty.find("No SD cards positively identified") == std::string::npos ||
+  if(empty_result != 0 || empty.find("No SD cards found") == std::string::npos ||
      empty.find("may not appear") == std::string::npos ||
      list_result != 0 || list.find("/dev/disk1") == std::string::npos ||
      list.find("/dev/disk2") == std::string::npos ||
      list.find("/dev/disk1") > list.find("/dev/disk2") ||
-     list.find("Card device (for --info or formatting): /dev/disk2") == std::string::npos ||
+     list.find("PATH: /dev/disk2") == std::string::npos ||
      list.find("2048 bytes") == std::string::npos ||
-     list.find("Mounted card folder (for --test): /Volumes/My Card's") == std::string::npos ||
-     list.find("needs 256 MiB free") == std::string::npos ||
+     list.find("temporary 64 MiB file") == std::string::npos ||
+     list.find("Multiple locations found; the test uses the first") == std::string::npos ||
      list.find("Size: unavailable") == std::string::npos ||
-     list.find("Mounted card folders (for --test): unavailable or incomplete") == std::string::npos ||
+     list.find("Test: cannot identify the mounted card location") == std::string::npos ||
      error_result == 0 || !error_output.empty())
   {
     std::cerr << "Unexpected SD card listing output or error handling.\n";
     return 1;
   }
 #ifdef _WIN32
-  if(list.find("& './sdFormat''s' --test '/Volumes/My Card''s'") == std::string::npos ||
+  if(list.find("& './sdFormat''s' --test '/dev/disk2'") == std::string::npos ||
      list.find("& './sdFormat''s' --info '/dev/disk2'") == std::string::npos)
 #else
-  if(list.find("'./sdFormat'\\''s' --test '/Volumes/My Card'\\''s'") == std::string::npos ||
-     list.find("sudo './sdFormat'\\''s' --info '/dev/disk2'") == std::string::npos)
+  if(list.find("sudo './sdFormat'\\''s' --test /dev/disk2") == std::string::npos ||
+     list.find("sudo './sdFormat'\\''s' --info /dev/disk2") == std::string::npos)
 #endif
   {
     std::cerr << "Card commands were not quoted correctly.\n";

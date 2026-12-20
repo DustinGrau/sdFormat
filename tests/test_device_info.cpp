@@ -123,6 +123,7 @@ int main()
 
   const std::string text = report.str();
   if(result != 0 || !unchanged ||
+     text.find("PATH: " + path.string()) == std::string::npos ||
      text.find("Partition table: MBR") == std::string::npos ||
      text.find("MBR FAT16") == std::string::npos ||
      text.find("filesystem FAT16") == std::string::npos ||

@@ -11,6 +11,10 @@ add_executable(test_card_list test_card_list.cpp ../src/core/card_list.cpp)
 target_include_directories(test_card_list PRIVATE ../src/core)
 add_test(NAME sdFormatCardListTest COMMAND test_card_list)
 
+add_executable(test_card_target test_card_target.cpp ../src/core/card_target.cpp)
+target_include_directories(test_card_target PRIVATE ../src/core)
+add_test(NAME sdFormatCardTargetTest COMMAND test_card_target)
+
 if(SDFORMAT_PLATFORM STREQUAL "linux")
   add_executable(test_card_list_linux test_card_list_linux.cpp ../src/impl/card_list_linux.cpp)
   target_include_directories(test_card_list_linux PRIVATE ../src/core ../src/impl)

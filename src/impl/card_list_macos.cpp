@@ -5,9 +5,12 @@
 #include <IOKit/IOKitLib.h>
 #include <IOKit/storage/IOMedia.h>
 
+#include <algorithm>
+#include <charconv>
 #include <cstdio>
 #include <limits.h>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -48,7 +51,7 @@ int findSdCards(std::vector<SdCard>& cards)
     return 1;
   }
 
-  std::vector<std::pair<std::string, std::string>> mounts;
+  std::vector<std::tuple<std::string, std::uint64_t, std::string, bool>> mounts;
   bool failed = false;
   bool mount_warning = false;
   io_service_t media;
@@ -99,7 +102,21 @@ int findSdCards(std::vector<SdCard>& cards)
                                            reinterpret_cast<UInt8*>(mount), sizeof(mount)))
         mount_warning = true;
       else
-        mounts.emplace_back(std::string("/dev/") + DADiskGetBSDName(whole), mount);
+      {
+        const std::string whole_name = DADiskGetBSDName(whole);
+        const std::string partition_name = name;
+        std::uint64_t partition = 0;
+        bool known = partition_name == whole_name;
+        const std::string prefix = whole_name + "s";
+        if(!known && partition_name.rfind(prefix, 0) == 0)
+        {
+          const char* first = partition_name.data() + prefix.size();
+          const char* last = partition_name.data() + partition_name.size();
+          const auto parsed = std::from_chars(first, last, partition);
+          known = parsed.ec == std::errc{} && parsed.ptr != first;
+        }
+        mounts.emplace_back("/dev/" + whole_name, partition, mount, known);
+      }
       if(whole != nullptr)
         CFRelease(whole);
     }
@@ -124,9 +141,19 @@ int findSdCards(std::vector<SdCard>& cards)
       card.mounts_available = false;
   }
 
+  std::sort(mounts.begin(), mounts.end());
   for(SdCard& card : cards)
     for(const auto& mount : mounts)
-      if(mount.first == card.device)
-        card.mounted_volumes.push_back(mount.second);
+      if(std::get<0>(mount) == card.device)
+      {
+        if(!std::get<3>(mount))
+        {
+          std::fprintf(stderr, "Warning: unable to identify the order of locations for %s.\n",
+                       card.device.c_str());
+          card.mounts_available = false;
+        }
+        else
+          card.mounted_volumes.push_back(std::get<2>(mount));
+      }
   return 0;
 }

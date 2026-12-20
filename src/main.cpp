@@ -10,6 +10,7 @@
 
 #include "errors.h"
 #include "card_list.h"
+#include "card_target.h"
 #include "device_info.h"
 #include "format.h"
 #include "speed_test.h"
@@ -19,42 +20,23 @@ static void print_help()
 {
   puts("sdFormat 2.0.0\n"
        "Usage:\n"
-       "  sdFormat --list                List identified SD cards.\n"
-       "  sdFormat [OPTIONS...] DEVICE   Format the whole card.\n"
-       "  sdFormat --info PATH           Inspect a device or disk image.\n"
-       "  sdFormat --test DIRECTORY      Test a mounted filesystem.\n\n"
-       "Start with --list to find your card and see commands for it.\n"
-#ifdef _WIN32
-       "From the folder containing sdFormat, run: .\\sdFormat.exe --list\n"
-#else
-       "From the folder containing sdFormat, run: ./sdFormat --list\n"
-#endif
-       "For --info or formatting, use the listed card device.\n"
-       "For --test, use the listed mounted card folder, not the card device.\n"
-       "The speed test writes and verifies a 256 MiB temporary file, then removes it.\n"
-       "An interrupted test or cleanup failure may leave the file behind.\n\n"
-       "WARNING: Formatting destroys existing data on the selected device.\n"
-       "Formatting does not securely erase data. Back up your data first.\n\n"
-       "DEVICE identifies the entire card, not a mounted folder or partition:\n"
-       "  Linux: /dev/sdX or /dev/mmcblkN  (identify with lsblk)\n"
-       "  macOS: /dev/diskN                (identify with diskutil list)\n"
-       "  Windows: \\\\.\\PhysicalDriveN       (identify with Get-Disk)\n"
-       "Replace X or N with your card's actual identifier. Verify carefully.\n"
-       "Formatting requires administrator/root access and unmounted volumes.\n\n"
-       "For --info, PATH may also be a mounted directory on macOS, such as\n"
-       "/Volumes/SDCARD; this inspects the volume, not the whole card.\n"
-       "Device access may require administrator/root access. On Windows,\n"
-       "disk image paths must be absolute.\n"
-       "For --test, DIRECTORY is a writable folder on the mounted card, such as\n"
-       "/Volumes/SDCARD, /media/USER/SDCARD, or E:\\ on Windows. Run --list\n"
-       "to find mounted card folders; do not use the card device for --test.\n\n"
+       "  sdFormat --list              Find SD cards.\n"
+       "  sdFormat --info PATH         Show card information.\n"
+       "  sdFormat --test PATH         Test card speed.\n"
+       "  sdFormat [OPTIONS...] PATH   Format the card.\n\n"
+       "Use the same PATH from --list for every command.\n"
+       "Card access may require sudo (Windows: run as administrator).\n"
+       "The speed test needs a mounted card and 64 MiB of free space.\n"
+       "It writes, checks, and removes a temporary file; failures may leave it behind.\n"
+       "WARNING: Formatting destroys existing data. Back up and unmount first.\n"
+       "Formatting does not securely erase data.\n\n"
        "Options:\n"
        "      --list               List SD cards without modifying them.\n"
-       "      --info               Inspect a device without modifying it.\n"
-       "      --test               Test speed using a temporary 256 MiB file.\n"
+       "      --info               Inspect the card without modifying it.\n"
+       "      --test               Test speed using a temporary 64 MiB file.\n"
        "  -l, --label LABEL        Volume label.\n"
        "  -f, --force-fat32        Force FAT32 for SDXC cards.\n"
-       "  -c, --capacity SECTORS   Override capacity for test devices.\n"
+       "  -c, --capacity SECTORS   Limit capacity in 512-byte sectors.\n"
        "  -b, --big-clusters       Use larger logical sectors for forced FAT32.\n"
        "  -v, --verbose            Show format details.\n"
        "  -h, --help               Output this help.\n");
@@ -67,7 +49,7 @@ int main(int argc, char* const argv[])
   ArgFlags flags{};
   std::string label;
   u64 override_sectors = 0;
-  const char* device = nullptr;
+  const char* path = nullptr;
   bool info_mode = false;
   bool test_mode = false;
   bool list_mode = false;
@@ -147,22 +129,22 @@ int main(int argc, char* const argv[])
     }
     else
     {
-      if(device != nullptr)
+      if(path != nullptr)
       {
         print_help();
         return ERR_INVALID_ARG;
       }
-      device = arg;
+      path = arg;
     }
   }
 
-  if(list_mode && (device != nullptr || info_mode || test_mode || formatting_option))
+  if(list_mode && (path != nullptr || info_mode || test_mode || formatting_option))
   {
     std::fputs("Error: --list cannot be combined with a path or other options.\n", stderr);
     return ERR_INVALID_ARG;
   }
 
-  if(device == nullptr && !list_mode)
+  if(path == nullptr && !list_mode)
   {
     print_help();
     return ERR_INVALID_ARG;
@@ -180,11 +162,15 @@ int main(int argc, char* const argv[])
     if(list_mode)
       return printSdCards(argv[0]);
     if(info_mode)
-      return printDeviceInfo(device);
+      return printDeviceInfo(path);
     if(test_mode)
-      return runSpeedTest(device, 256ULL * 1024 * 1024);
-    std::fprintf(stderr, "WARNING: Formatting %s destroys existing data and does not securely erase it.\n", device);
-    return formatSd(device, label, flags, override_sectors);
+    {
+      std::string directory;
+      const int result = resolveSpeedTestPath(path, directory);
+      return result == 0 ? runSpeedTest(directory.c_str(), 64ULL * 1024 * 1024, path) : result;
+    }
+    std::fprintf(stderr, "WARNING: Formatting %s destroys existing data and does not securely erase it.\n", path);
+    return formatSd(path, label, flags, override_sectors);
   }
   catch(const std::exception& e)
   {
