@@ -28,7 +28,7 @@ The unified command-line program does not include the legacy Windows GUI. A sepa
 
 ## GUI preview
 
-The preview lists cards, displays information, and tests speed using the CLI. It runs without elevation: operations requiring administrator access will fail with a visible error. Formatting, automatic unmounting, and standalone packaging are not yet available.
+The preview lists cards, displays information, and tests speed using the CLI. On macOS it also offers formatting after confirmation and unmounts the card when needed; this new formatting path has not yet been validated on hardware. It does not request elevation: operations requiring administrator access will fail with a visible error unless the GUI was launched with that access. Formatting in the GUI is not yet available on Linux or Windows, and standalone packaging is not yet available.
 
 Python 3.10 or later is required. From the repository root, create a virtual environment and install the pinned GUI dependency:
 

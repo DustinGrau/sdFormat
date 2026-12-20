@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-The initial GUI is a source-only preview that wraps the `sdFormat` command-line program. It can list cards, show information, and test speed when the current user has access. It does not elevate privileges, unmount cards, or format them. Standalone packaging and privileged operations remain planned.
+The GUI is a source-only preview that wraps the `sdFormat` command-line program. It can list cards, show information, and test speed when the current user has access. On macOS it also offers formatting after confirmation, including unmounting when needed. It does not elevate privileges; standalone packaging and automatic elevation remain planned.
 
 The CLI remains the source of truth for device discovery, inspection, testing, formatting, validation, and exit status. The GUI should invoke the CLI and present its results rather than reimplementing formatter behavior.
 
@@ -28,9 +28,9 @@ The planned flow is:
 1. Run `sdFormat --list --json` and populate the device selector from the returned card records.
 2. On selection, run `sdFormat --info PATH --json` and show the inspection result.
 3. On request, run `sdFormat --test PATH --json` and show the speed and verification result. The current CLI resolves a listed device path to a mounted card location; it can also accept a mounted directory. A test writes, verifies, and removes a temporary 64 MiB file. If multiple mounted locations are found, the current CLI uses the first and warns.
-4. After an explicit destructive-action confirmation, run the selected format command with `--verbose`; stream captured output and errors into the GUI's local log window. Formatting remains destructive and requires the user to verify the selected whole-card device.
+4. On macOS, after an explicit destructive-action confirmation, run the format command with `--verbose` and the selected card's I/O Registry identity. When the card is mounted, request unmounting within the CLI's disk claim. Stream captured output and errors into the GUI's local log window. Formatting remains destructive and requires the user to verify the selected card.
 
-Device enumeration is platform-specific and may omit cards that the OS does not identify as SD media. The GUI should display CLI warnings and errors rather than treating an empty or incomplete list as proof that no card is connected.
+Device enumeration is platform-specific and may omit cards that the OS does not identify as SD media. The GUI displays that reader warning when no cards are found; other CLI warnings and errors remain visible.
 
 ## Validation checklist for future GUI work
 

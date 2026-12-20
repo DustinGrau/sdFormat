@@ -41,6 +41,10 @@ static void print_help()
        "  -c, --capacity SECTORS   Limit capacity in 512-byte sectors.\n"
        "  -b, --big-clusters       Use larger logical sectors for forced FAT32.\n"
        "  -v, --verbose            Show format details.\n"
+#ifdef __APPLE__
+       "      --expected-media-id ID  Require the selected macOS card identity.\n"
+       "      --unmount            Unmount the card before formatting (macOS).\n"
+#endif
        "  -h, --help               Output this help.\n");
 }
 
@@ -81,6 +85,8 @@ int main(int argc, char* const argv[])
   ArgFlags flags{};
   std::string label;
   u64 override_sectors = 0;
+  u64 expected_media_id = 0;
+  bool unmount = false;
   const char* path = nullptr;
   bool info_mode = false;
   bool test_mode = false;
@@ -119,6 +125,25 @@ int main(int argc, char* const argv[])
       flags.verbose = 1;
       formatting_option = true;
     }
+#ifdef __APPLE__
+    else if(std::strcmp(arg, "--unmount") == 0)
+    {
+      formatting_option = true;
+      unmount = true;
+    }
+    else if(std::strcmp(arg, "--expected-media-id") == 0)
+    {
+      formatting_option = true;
+      if(++i >= argc) return invalid("A card identity is required.", false);
+      char* end = nullptr;
+      errno = 0;
+      const char* text = argv[i];
+      expected_media_id = std::strtoull(text, &end, 10);
+      if(errno != 0 || end == text || *end != '\0' || expected_media_id == 0 ||
+         text[0] < '0' || text[0] > '9')
+        return invalid("Invalid card identity.", false);
+    }
+#endif
     else if(std::strcmp(arg, "-l") == 0 || std::strcmp(arg, "--label") == 0 ||
             std::strncmp(arg, "--label=", 8) == 0)
     {
@@ -203,7 +228,7 @@ int main(int argc, char* const argv[])
     else
     {
       std::fprintf(stderr, "WARNING: Formatting %s destroys existing data and does not securely erase it.\n", path);
-      return formatSd(path, label, flags, override_sectors);
+      return formatSd(path, label, flags, override_sectors, expected_media_id, unmount);
     }
     if(json && result != 0) printJsonFailure(json_command, *json);
     return result;

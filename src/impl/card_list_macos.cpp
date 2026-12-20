@@ -57,19 +57,26 @@ int findSdCards(std::vector<SdCard>& cards)
   io_service_t media;
   while((media = IOIteratorNext(iterator)) != IO_OBJECT_NULL)
   {
+    std::uint64_t registry_id = 0;
+    const bool has_registry_id = IORegistryEntryGetRegistryEntryID(media, &registry_id) == KERN_SUCCESS;
     DADiskRef disk = DADiskCreateFromIOMedia(kCFAllocatorDefault, session, media);
     IOObjectRelease(media);
     if(disk == nullptr)
+    {
+      mount_warning = true;
       continue;
+    }
     const char* name = DADiskGetBSDName(disk);
     if(name == nullptr)
     {
+      mount_warning = true;
       CFRelease(disk);
       continue;
     }
     CFDictionaryRef description = DADiskCopyDescription(disk);
     if(description == nullptr)
     {
+      mount_warning = true;
       std::fprintf(stderr, "Warning: unable to inspect disk %s.\n", name);
       CFRelease(disk);
       continue;
@@ -90,6 +97,8 @@ int findSdCards(std::vector<SdCard>& cards)
       }
       else
         cards.push_back({std::string("/dev/") + name, static_cast<std::uint64_t>(bytes), {}});
+      if(has_registry_id)
+        cards.back().media_id = std::to_string(registry_id);
     }
 
     CFTypeRef path = CFDictionaryGetValue(description, kDADiskDescriptionVolumePathKey);

@@ -82,6 +82,20 @@ if(NOT result STREQUAL "1" OR
   message(FATAL_ERROR "Invalid test target did not provide guidance:\n${output}\n${error}")
 endif()
 
+if(CMAKE_HOST_APPLE)
+  execute_process(
+    COMMAND "${PROGRAM}" --verbose --unmount --expected-media-id 123 "${PROGRAM}"
+    RESULT_VARIABLE result
+    OUTPUT_VARIABLE output
+    ERROR_VARIABLE error
+  )
+  if("${result}" STREQUAL "0" OR
+     NOT error MATCHES "Formatting requires a whole-card path" OR
+     error MATCHES "Unmounting the card")
+    message(FATAL_ERROR "An invalid target reached macOS unmounting:\n${output}\n${error}")
+  endif()
+endif()
+
 execute_process(
   COMMAND "${PROGRAM}" --test "${CMAKE_CURRENT_BINARY_DIR}"
   RESULT_VARIABLE result

@@ -62,8 +62,9 @@ static int checkDevice(const char *const path)
 	return res;
 }
 
-int BlockDev::open(const char *const path, const bool rw) noexcept
+int BlockDev::open(const char *const path, const bool rw, const u64 expectedMediaId, const bool unmount) noexcept
 {
+	if(expectedMediaId != 0 || unmount) return EINVAL;
 	int res = 0;
 	int fd = -1;
 	do

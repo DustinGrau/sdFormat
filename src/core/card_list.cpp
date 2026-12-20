@@ -95,7 +95,11 @@ int printSdCards(const char* executable, JsonStatus* json)
         if(j) out << ',';
         jsonString(out, card.mounted_volumes[j]);
       }
-      out << "],\"mounts_available\":" << (card.mounts_available ? "true" : "false") << '}';
+      out << "],\"mounts_available\":" << (card.mounts_available ? "true" : "false")
+          << ",\"media_id\":";
+      if(card.media_id) jsonString(out, *card.media_id);
+      else out << "null";
+      out << '}';
     }
     out << ']';
     jsonWarnings(out, json->warnings);

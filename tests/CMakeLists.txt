@@ -31,6 +31,10 @@ add_executable(test_device_info
   ../src/impl/blockdev_${SDFORMAT_PLATFORM}.cpp
 )
 target_include_directories(test_device_info PRIVATE ../src/core)
+if(SDFORMAT_PLATFORM STREQUAL "macos")
+  target_sources(test_device_info PRIVATE ../src/impl/card_list_macos.cpp ../src/impl/mac_disk_guard.cpp)
+  target_link_libraries(test_device_info PRIVATE "-framework IOKit" "-framework CoreFoundation" "-framework DiskArbitration")
+endif()
 add_test(NAME sdFormatDeviceInfoTest COMMAND test_device_info)
 
 add_executable(test_speed_test test_speed_test.cpp ../src/core/speed_test.cpp)

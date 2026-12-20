@@ -12,6 +12,7 @@ struct SdCard
   std::optional<std::uint64_t> size_bytes;
   std::vector<std::string> mounted_volumes;
   bool mounts_available = true;
+  std::optional<std::string> media_id;
 };
 
 struct JsonStatus;

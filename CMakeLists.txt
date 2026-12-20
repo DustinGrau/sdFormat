@@ -36,7 +36,7 @@ if(SDFORMAT_PLATFORM STREQUAL "linux")
 elseif(SDFORMAT_PLATFORM STREQUAL "windows")
   list(APPEND PLATFORM_SOURCES src/impl/blockdev_windows.cpp src/impl/card_list_windows.cpp src/impl/privileges_windows.cpp)
 elseif(SDFORMAT_PLATFORM STREQUAL "macos")
-  list(APPEND PLATFORM_SOURCES src/impl/blockdev_macos.cpp src/impl/card_list_macos.cpp src/impl/privileges_macos.cpp)
+  list(APPEND PLATFORM_SOURCES src/impl/blockdev_macos.cpp src/impl/card_list_macos.cpp src/impl/mac_disk_guard.cpp src/impl/privileges_macos.cpp)
 endif()
 
 add_executable(sdFormat

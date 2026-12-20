@@ -47,10 +47,10 @@ public:
 	 *
 	 * @return     Returns 0 on success or errno.
 	 */
-	int open(const char *const path) noexcept
+	int open(const char *const path, const u64 expectedMediaId = 0, const bool unmount = false) noexcept
 	{
 		if(!m_buf) return ENOMEM;
-		return BlockDev::open(path, true);
+		return BlockDev::open(path, true, expectedMediaId, unmount);
 	}
 
 	/**

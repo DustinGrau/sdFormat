@@ -8,6 +8,8 @@
 #if defined(_WIN32)
 #include <string>
 #include <windows.h>
+#elif defined(__APPLE__)
+class MacDiskGuard;
 #endif
 
 
@@ -22,6 +24,9 @@ class BlockDev
 	std::string pDrvPath;
 #else
 	int m_fd;
+#if defined(__APPLE__)
+	MacDiskGuard* m_guard = nullptr;
+#endif
 #endif
 	u64 m_sectors;
 
@@ -54,10 +59,13 @@ public:
 	 *
 	 * @param[in]  path  The path.
 	 * @param[in]  rw    When true open device in read + write mode.
+	 * @param[in]  expectedMediaId  macOS I/O Registry identity, or 0 if not specified.
+	 * @param[in]  unmount  On macOS, unmount the claimed card before opening it.
 	 *
 	 * @return     Returns 0 on success or errno.
 	 */
-	int open(const char *const path, const bool rw = false) noexcept;
+	int open(const char *const path, const bool rw = false, u64 expectedMediaId = 0,
+	         bool unmount = false) noexcept;
 
 	/**
 	 * @brief      Returns the sector size in bytes.

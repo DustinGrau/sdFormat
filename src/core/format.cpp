@@ -237,10 +237,11 @@ static void printFormatParams(const FormatParams &params)
 	}
 }
 
-u32 formatSd(const char *const path, const std::string &label, const ArgFlags flags, const u64 overrTotSec)
+u32 formatSd(const char *const path, const std::string &label, const ArgFlags flags, const u64 overrTotSec,
+             const u64 expectedMediaId, const bool unmount)
 {
 	BufferedFsWriter dev;
-	if(dev.open(path) != 0) return ERR_DEV_OPEN;
+	if(dev.open(path, expectedMediaId, unmount) != 0) return ERR_DEV_OPEN;
 	dropPrivileges();
 
 	u64 totSec = dev.getSectors();

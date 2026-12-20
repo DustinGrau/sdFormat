@@ -8,13 +8,73 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <memory>
+#include <string>
+#include <vector>
 
 #include "types.h"
 #include "blockdev.h"
+#include "card_list.h"
+#include "mac_disk_guard.h"
 
-int BlockDev::open(const char* const path, const bool rw) noexcept
+int BlockDev::open(const char* const path, const bool rw, const u64 expectedMediaId, const bool unmount) noexcept
 {
-  const int fd = ::open(path, rw ? (O_RDWR | O_EXCL) : O_RDONLY);
+  if(!rw && (expectedMediaId != 0 || unmount)) return EINVAL;
+  std::unique_ptr<MacDiskGuard> guard;
+  if(rw)
+  {
+    try
+    {
+      const std::string name(path);
+      if(name.rfind("/dev/disk", 0) != 0 || name.size() == 9 ||
+         name.find_first_not_of("0123456789", 9) != std::string::npos)
+      {
+        std::fputs("Formatting requires a whole-card path from --list.\n", stderr);
+        return EINVAL;
+      }
+      guard = std::make_unique<MacDiskGuard>();
+      const int claim_result = guard->claim(path, expectedMediaId);
+      if(claim_result != 0)
+      {
+        std::fprintf(stderr, "Unable to claim the selected card (error %d).\n", claim_result);
+        return claim_result;
+      }
+      const auto verify = [&](bool require_unmounted) {
+        std::vector<SdCard> cards;
+        const int list_result = findSdCards(cards);
+        if(list_result != 0) return list_result;
+        for(const SdCard& card : cards)
+          if(card.device == name)
+          {
+            if(!card.mounts_available || (require_unmounted && !card.mounted_volumes.empty()))
+            {
+              std::fputs("Card is mounted or its mount status is unavailable; formatting stopped.\n", stderr);
+              return EBUSY;
+            }
+            if(guard->matchesCurrentMedia()) return 0;
+            break;
+          }
+        std::fputs("The selected SD card is no longer available; formatting stopped.\n", stderr);
+        return ENODEV;
+      };
+      int verify_result = verify(!unmount);
+      if(verify_result != 0) return verify_result;
+      if(unmount)
+      {
+        std::fputs("Unmounting the card...\n", stderr);
+        const int unmount_result = guard->unmount();
+        if(unmount_result != 0) return unmount_result;
+        verify_result = verify(true);
+        if(verify_result != 0) return verify_result;
+      }
+    }
+    catch(const std::exception& error)
+    {
+      std::fprintf(stderr, "Unable to check the selected card: %s\n", error.what());
+      return ENOMEM;
+    }
+  }
+  const int fd = ::open(path, rw ? (O_RDWR | O_EXCL | O_NOFOLLOW) : O_RDONLY);
   if(fd == -1)
   {
     const int res = errno;
@@ -23,6 +83,24 @@ int BlockDev::open(const char* const path, const bool rw) noexcept
       std::fputs("The card may be in use. Close files on it and run "
                  "'diskutil unmountDisk PATH' with the card PATH, then try again.\n", stderr);
     return res;
+  }
+
+  if(rw)
+  {
+    struct stat info{};
+    if(fstat(fd, &info) == -1)
+    {
+      const int error = errno;
+      std::perror("Unable to inspect the opened card");
+      ::close(fd);
+      return error;
+    }
+    if(!S_ISBLK(info.st_mode))
+    {
+      std::fputs("The selected path is not a block device.\n", stderr);
+      ::close(fd);
+      return EINVAL;
+    }
   }
 
   uint64_t size = 0;
@@ -53,10 +131,17 @@ int BlockDev::open(const char* const path, const bool rw) noexcept
     ::close(fd);
     return EINVAL;
   }
+  if(rw && (sector_size != m_sectorSize || !guard->matchesCurrentMedia()))
+  {
+    ::close(fd);
+    std::fputs("Card changed or its sector size is unsupported; formatting stopped.\n", stderr);
+    return EINVAL;
+  }
 
   m_fd = fd;
   m_sectors = size * sector_size / m_sectorSize;
   m_deviceSectorSize = sector_size;
+  m_guard = guard.release();
   return 0;
 }
 
@@ -115,5 +200,7 @@ int BlockDev::close() noexcept
   m_fd = -1;
   m_sectors = 0;
   m_deviceSectorSize = m_sectorSize;
+  delete m_guard;
+  m_guard = nullptr;
   return result;
 }

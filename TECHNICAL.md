@@ -80,7 +80,7 @@ The active formatter uses the `BlockDev` interface in [`src/core/blockdev.h`](sr
 | --- | --- | --- |
 | Linux | Uses `lsblk` to screen devices, exclusive open, block-device ioctls, and positioned I/O. | Device screening and exclusive open do not establish complete safety. |
 | Windows | Opens a device with Win32 APIs and queries disk geometry. | The backend does not verify removable media or lock volumes before writing. |
-| macOS | Opens the supplied path and queries its block count with a disk ioctl. | The backend does not enumerate or verify removable devices, validate 512-byte block size, or establish that volumes are unmounted. |
+| macOS | Claims the selected removable SD card through Disk Arbitration, refuses mount requests for it while formatting, checks mount status and 512-byte sectors, and checks its I/O Registry identity. With `--unmount`, it unmounts the claimed card before opening it. | Disk Arbitration is cooperative; the safeguards and device-removal races still require hardware validation. |
 
 The core assumes 512-byte physical sectors. Platform-specific build, privilege, I/O, flush, mounted-volume, and error-handling behavior needs further validation before hardware use.
 

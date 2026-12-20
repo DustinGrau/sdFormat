@@ -8,8 +8,9 @@
 #include <windows.h>
 #include <winioctl.h>
 
-int BlockDev::open(const char* const path, const bool rw) noexcept
+int BlockDev::open(const char* const path, const bool rw, const u64 expectedMediaId, const bool unmount) noexcept
 {
+  if(expectedMediaId != 0 || unmount) return ERROR_INVALID_PARAMETER;
   std::string full_path = path;
   const bool device_namespace = full_path.rfind("\\\\.\\", 0) == 0 ||
                                 full_path.rfind("\\\\?\\", 0) == 0;

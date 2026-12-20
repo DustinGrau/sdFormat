@@ -59,4 +59,5 @@ typedef struct
 
 
 
-u32 formatSd(const char *const path, const std::string &label, const ArgFlags flags, const u64 overrTotSec);
+u32 formatSd(const char *const path, const std::string &label, const ArgFlags flags, const u64 overrTotSec,
+             const u64 expectedMediaId = 0, const bool unmount = false);
