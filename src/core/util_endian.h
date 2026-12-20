@@ -3,10 +3,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2023 profi200
 
-#include <bit>
-#include <concepts>
+#include <type_traits>
 #include "types.h"
-
 
 
 namespace util::endian
@@ -14,15 +12,15 @@ namespace util::endian
 
 consteval bool cpuBe(void)
 {
-	return std::endian::native == std::endian::big;
+	return __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__;
 }
 
 consteval bool cpuLe(void)
 {
-	return std::endian::native == std::endian::little;
+	return __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__;
 }
 
-template <std::integral T>
+template <typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
 constexpr static inline T bswap(const T val) noexcept
 {
 	if constexpr(sizeof(T) == sizeof(u64))
@@ -39,7 +37,7 @@ static_assert(bswap((u16)0x0201) == 0x0102, "16 bit endian swap is broken.");
 static_assert(bswap((u32)0x04030201) == 0x01020304, "32 bit endian swap is broken.");
 static_assert(bswap((u64)0x0807060504030201) == 0x0102030405060708, "64 bit endian swap is broken.");
 
-template <std::integral T>
+template <typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
 constexpr static inline T cpuToBe(const T val) noexcept
 {
 	if constexpr(cpuBe())
@@ -47,7 +45,7 @@ constexpr static inline T cpuToBe(const T val) noexcept
 	else return bswap(val);
 }
 
-template <std::integral T>
+template <typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
 constexpr static inline T cpuToLe(const T val) noexcept
 {
 	if constexpr(cpuLe())
@@ -55,13 +53,13 @@ constexpr static inline T cpuToLe(const T val) noexcept
 	else return bswap(val);
 }
 
-template <std::integral T>
+template <typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
 constexpr static inline T beToCpu(const T val) noexcept
 {
 	return cpuToBe(val);
 }
 
-template <std::integral T>
+template <typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
 constexpr static inline T leToCpu(const T val) noexcept
 {
 	return cpuToLe(val);
@@ -70,7 +68,7 @@ constexpr static inline T leToCpu(const T val) noexcept
 } // namespace util
 
 
-template <std::integral T>
+template <typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
 struct BigEndianIntegral final
 {
 	//constexpr BigEndianIntegral(void) noexcept : m_be(0) {}
@@ -81,7 +79,7 @@ private:
 	T m_be;
 };
 
-template <std::integral T>
+template <typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
 struct LittleEndianIntegral final
 {
 	//constexpr LittleEndianIntegral(void) noexcept : m_le(0) {}

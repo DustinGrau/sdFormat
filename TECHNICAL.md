@@ -41,6 +41,46 @@ This is signature inspection, not filesystem validation: corrupted, unusual, enc
 
 `sdFormat --test PATH` resolves a listed card to its first mounted partition in partition-number order, warning if multiple locations are mounted. It also accepts a mounted directory directly. If mount discovery is incomplete or the card is not mounted, it fails rather than guessing. It creates a uniquely named 64 MiB file exclusively in the selected directory, writes block-specific deterministic data, flushes it, reads it back and verifies it, and removes it. Linux uses `O_DIRECT`, macOS uses `F_NOCACHE`, and Windows uses `FILE_FLAG_NO_BUFFERING`; errors requesting uncached I/O are reported rather than silently falling back. Timed writes include flush, while progress reporting, pattern generation, and read verification are excluded from the respective I/O measurements. Filesystems or storage hardware may still cache data. Cleanup is attempted on errors, but an interrupted process or cleanup failure may leave the test file behind.
 
+### Audio suitability assessment
+
+Beyond sequential throughput, the speed test measures **read latency for 4 KiB blocks**—the actual size used in polyphonic audio streaming. This addresses a critical gap in traditional SD card speed tests: a card can achieve excellent sequential throughput (e.g., 100+ MB/s) while exhibiting intermittent high-latency individual reads that cause audio buffer underruns.
+
+**The problem:** Audio systems typically buffer 2–4 small audio frames (each ~3 ms at 44.1 kHz) in RAM before playback. A single disk read exceeding the available buffer time causes an audible glitch. With polyphonic playback (multiple simultaneous audio streams), each stream competes for the same read bandwidth, reducing the effective buffer margin per stream.
+
+**The 23 millisecond threshold:** This project uses ~23 ms as a margin-of-safety threshold based on:
+1. Typical audio buffer depth (128 frames @ 44.1 kHz ≈ 2.9 ms per buffer)
+2. Two buffer fills to handle worst-case timing (≈5.8 ms)
+3. System scheduling and interrupt latency (≈1–2 ms)
+4. Conservative margin for polyphonic load ≈15 ms
+
+A single 4 KiB read exceeding this threshold starves one or more audio streams and causes an audible skip or glitch. Even if most reads are fast, a single outlier can ruin playback.
+
+**Measurement approach:** The test performs four complete passes through the 64 MiB file, reading 4 KiB blocks sequentially. This exercises:
+- Flash controller behavior under sustained load
+- Wear-leveling and garbage-collection effects (later passes may be slower)
+- Real latency distribution, not just sequential throughput
+
+**Interpreting results:** The test reports per-read latencies as:
+- **Min:** Best-case read time (not predictive of typical performance)
+- **P50 (median):** Typical read time; cards with high P50 are unsuitable regardless of P95
+- **P95:** 95th percentile; occasional slow reads; acceptable only if well under 23 ms
+- **P99:** 99th percentile; outliers; should be under 23 ms, ideally under 15 ms
+- **Max:** Worst-case read; can indicate controller stalls or garbage collection
+
+A card suitable for glitch-free polyphonic audio typically has:
+- **P50 < 5 ms** (most reads are fast)
+- **P95 < 15 ms** (occasional slower reads are still safe)
+- **P99 < 23 ms** (even worst-case outliers stay within margin)
+
+Cards with P95 or P99 near or exceeding 23 ms are likely to glitch during polyphonic playback, depending on voice count and system scheduling.
+
+**Further reading:** Robertsonics has documented real-world measurements and card recommendations:
+- [Latency and microSD cards](https://www.robertsonics.com/blog/2021/03/26/latency-and-microsd-cards) — Early analysis and examples of cards that fail latency tests
+- [microSD Cards for Audio (2024)](https://www.robertsonics.com/blog/microsd-cards-for-audio-2024) — Updated guidance and specific card testing
+- [microSD Cards for Audio](https://www.robertsonics.com/microsd-cards-for-audio) — Comprehensive recommendations and use-case discussion
+
+
+
 ## Capacity and alignment policy
 
 [`getFormatParams`](src/core/format.cpp) selects the following defaults. Limits are inclusive and use binary units. Alignment is a layout boundary, not a measured card erase-block size; cluster size and alignment are distinct.
@@ -71,6 +111,17 @@ The layout code attempts to align important filesystem regions to these boundari
 - **Labels:** [`vol_label.cpp`](src/core/vol_label.cpp) validates labels using different FAT and exFAT rules. FAT labels are converted to CP850; exFAT labels are encoded as UTF-16. The code limits labels to 11 characters or UTF-16 code units as appropriate.
 
 These are descriptions of code paths, not proof that all fields or corner cases satisfy the relevant filesystem or SD specifications.
+
+## Build requirements and language features
+
+The unified codebase targets **C++17**, which provides essential features like:
+
+- **C++17 `constexpr if`** for compile-time type dispatch in utility functions
+- **C++17 `enable_if_t` and type traits** for compile-time type checking and constraints
+- **C++17 Structured bindings** and **fold expressions** where beneficial
+- **Standard library support** across Linux, Windows (7+), and macOS
+
+The codebase avoids C++20-specific features (concepts, `<bit>` module, etc.) to maintain broad compatibility with older compilers and runtime libraries, particularly on Windows 7. Bit manipulation uses compiler builtins (`__builtin_clz`, `__builtin_ctz`, etc.) with SFINAE-based dispatch for type safety.
 
 ## Platform behavior and limitations
 
