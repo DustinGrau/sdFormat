@@ -3,4 +3,5 @@
 
 #include <string>
 
-int resolveSpeedTestPath(const char* path, std::string& directory);
+struct JsonStatus;
+int resolveSpeedTestPath(const char* path, std::string& directory, JsonStatus* json = nullptr);

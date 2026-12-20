@@ -14,6 +14,7 @@
 
 #include "card_list.h"
 #include "card_target.h"
+#include "json.h"
 
 namespace {
 
@@ -56,7 +57,7 @@ bool sameDevice(const std::string& requested, const std::string& device)
 
 } // namespace
 
-int resolveSpeedTestPath(const char* path, std::string& directory)
+int resolveSpeedTestPath(const char* path, std::string& directory, JsonStatus* json)
 {
   std::error_code error;
   const auto status = std::filesystem::status(path, error);
@@ -67,12 +68,14 @@ int resolveSpeedTestPath(const char* path, std::string& directory)
   }
   if(std::filesystem::is_regular_file(status))
   {
+    jsonError(json, "invalid_test_target", "The test target must be a card or mounted folder.");
     std::fprintf(stderr, "Cannot test '%s'. Run --list to find the card PATH.\n", path);
     return 1;
   }
 #ifndef _WIN32
   if(error && error != std::errc::no_such_file_or_directory)
   {
+    jsonError(json, "test_target_inaccessible", "Cannot access the test target; see standard error.");
     std::fprintf(stderr, "Cannot access '%s': %s\n", path, error.message().c_str());
     return 1;
   }
@@ -81,26 +84,36 @@ int resolveSpeedTestPath(const char* path, std::string& directory)
   std::vector<SdCard> cards;
   const int result = findSdCards(cards);
   if(result != 0)
+  {
+    jsonError(json, "card_discovery_failed", "Unable to find SD cards; see standard error.");
     return result;
+  }
   for(const SdCard& card : cards)
   {
     if(!sameDevice(path, card.device))
       continue;
     if(!card.mounts_available)
     {
+      jsonError(json, "mounts_unavailable", "Cannot identify the card's mounted location.");
       std::fprintf(stderr, "Cannot identify the mounted location for '%s'.\n", path);
       return 1;
     }
     if(card.mounted_volumes.empty())
     {
+      jsonError(json, "card_not_mounted", "Mount the card before testing.");
       std::fprintf(stderr, "Cannot test '%s': mount the card and retry.\n", path);
       return 1;
     }
     directory = card.mounted_volumes.front();
     if(card.mounted_volumes.size() > 1)
+    {
       std::cerr << "Multiple locations found; testing the first: " << directory << "\n";
+      if(json)
+        json->warnings.push_back("Multiple locations found; testing the first: " + directory);
+    }
     return 0;
   }
+  jsonError(json, "card_not_found", "Card not found. Run --list to find its path.");
   std::fprintf(stderr, "Card '%s' was not found. Run --list to find its path.\n", path);
   return 1;
 }

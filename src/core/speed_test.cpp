@@ -5,6 +5,7 @@
 #endif
 
 #include "speed_test.h"
+#include "json.h"
 
 #include <chrono>
 #include <cstdint>
@@ -13,6 +14,7 @@
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <system_error>
 #include <vector>
 
@@ -198,10 +200,12 @@ bool close_file(FileHandle handle)
 
 } // namespace
 
-int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* display_path)
+int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* display_path,
+                 JsonStatus* json)
 {
   if(size_bytes == 0 || size_bytes % chunk_size != 0)
   {
+    jsonError(json, "invalid_test_size", "Test size must be a positive multiple of 1 MiB.");
     std::fputs("Error: Test size must be a positive multiple of 1 MiB.\n", stderr);
     return 1;
   }
@@ -210,14 +214,17 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* di
   const std::filesystem::path dir(directory);
   if(!std::filesystem::is_directory(dir, error))
   {
+    jsonError(json, "test_target_inaccessible", "Cannot access the test location; see standard error.");
     std::fprintf(stderr, "Error: Cannot access the test location: %s%s%s\n",
                  directory, error ? ": " : "", error ? error.message().c_str() : "");
     return 1;
   }
 
   const std::uint64_t blocks = size_bytes / chunk_size;
-  std::cout << "Testing " << (display_path ? display_path : directory)
-            << " with " << blocks << " MiB (uncached I/O requested).\n" << std::flush;
+  if(json) json->test_directory = directory;
+  else
+    std::cout << "Testing " << (display_path ? display_path : directory)
+              << " with " << blocks << " MiB (uncached I/O requested).\n" << std::flush;
 
   std::vector<unsigned char> expected_storage(chunk_size + alignment);
   std::vector<unsigned char> actual_storage(chunk_size + alignment);
@@ -234,22 +241,26 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* di
     if(handle != invalid_handle) break;
     if(!already_exists())
     {
+      jsonError(json, "test_file_create_failed", "Unable to create the test file; see standard error.");
       report_error("Creating uncached test file");
       return 1;
     }
   }
   if(handle == invalid_handle)
   {
+    jsonError(json, "test_file_create_failed", "Could not create a unique test file.");
     std::fputs("Error: Could not create a unique test file.\n", stderr);
     return 1;
   }
 
-  std::cout << "Temporary file: " << path.string() << '\n' << std::flush;
+  if(json) json->temporary_file = path.string();
+  else std::cout << "Temporary file: " << path.string() << '\n' << std::flush;
   bool ok = true;
 #ifdef __APPLE__
   if(::fcntl(handle, F_NOCACHE, 1) == -1)
   {
     report_error("Disabling test file caching");
+    jsonError(json, "uncached_io_failed", "Unable to disable test file caching; see standard error.");
     ok = false;
   }
 #endif
@@ -259,6 +270,7 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* di
   const std::uint64_t progress_interval = (blocks + 3) / 4;
   auto last_progress = std::chrono::steady_clock::now();
   const auto report_progress = [&](const char* label, std::uint64_t completed) {
+    if(json) return;
     const auto now = std::chrono::steady_clock::now();
     if(completed == blocks || completed % progress_interval == 0 ||
        now - last_progress >= std::chrono::seconds(2))
@@ -267,34 +279,38 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* di
       last_progress = now;
     }
   };
-  if(ok)
+  if(ok && !json)
     std::cout << "Writing test data...\n" << std::flush;
   for(std::uint64_t block = 0; ok && block < blocks; ++block)
   {
     fill_pattern(expected, block);
     const auto start = std::chrono::steady_clock::now();
     ok = write_block(handle, expected);
+    if(!ok) jsonError(json, "test_write_failed", "Writing the test file failed; see standard error.");
     write_time += std::chrono::steady_clock::now() - start;
     if(ok) report_progress("Written: ", block + 1);
   }
   if(ok)
   {
-    std::cout << "Flushing test data...\n" << std::flush;
+    if(!json) std::cout << "Flushing test data...\n" << std::flush;
     const auto start = std::chrono::steady_clock::now();
     ok = sync_file(handle);
+    if(!ok) jsonError(json, "test_flush_failed", "Flushing the test file failed; see standard error.");
     write_time += std::chrono::steady_clock::now() - start;
   }
 
   if(ok)
   {
-    std::cout << "Reading and verifying test data...\n" << std::flush;
+    if(!json) std::cout << "Reading and verifying test data...\n" << std::flush;
     ok = rewind_file(handle);
+    if(!ok) jsonError(json, "test_rewind_failed", "Rewinding the test file failed; see standard error.");
     last_progress = std::chrono::steady_clock::now();
   }
   for(std::uint64_t block = 0; ok && block < blocks; ++block)
   {
     const auto start = std::chrono::steady_clock::now();
     ok = read_block(handle, actual);
+    if(!ok) jsonError(json, "test_read_failed", "Reading the test file failed; see standard error.");
     read_time += std::chrono::steady_clock::now() - start;
     if(!ok) break;
     fill_pattern(expected, block);
@@ -302,29 +318,61 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* di
     {
       std::fprintf(stderr, "Error: Test data verification failed in block %llu.\n",
                    static_cast<unsigned long long>(block));
+      jsonError(json, "verification_failed", "Test data verification failed.");
+      if(json) json->verification_passed = false;
       ok = false;
     }
     if(ok) report_progress("Read and verified: ", block + 1);
   }
-  if(!close_file(handle)) ok = false;
-  std::cout << "Removing temporary file...\n" << std::flush;
+  if(ok && json) json->verification_passed = true;
+  if(!close_file(handle))
+  {
+    if(ok) jsonError(json, "test_file_close_failed", "Closing the test file failed; see standard error.");
+    else if(json) json->warnings.push_back("Closing the test file also failed; see standard error.");
+    ok = false;
+  }
+  if(!json) std::cout << "Removing temporary file...\n" << std::flush;
   if(!std::filesystem::remove(path, error))
   {
     std::fprintf(stderr, "Error: Could not remove test file '%s'%s%s.\n",
                  path.string().c_str(), error ? ": " : "",
                  error ? error.message().c_str() : "");
+    if(json)
+    {
+      json->temporary_file_removed = false;
+      if(ok) jsonError(json, "test_file_cleanup_failed", "Could not remove the test file; see standard error.");
+      else json->warnings.push_back("Could not remove the test file; see standard error.");
+    }
     ok = false;
   }
+  else if(json) json->temporary_file_removed = true;
   if(!ok) return 1;
 
   const double write_seconds = std::chrono::duration<double>(write_time).count();
   const double read_seconds = std::chrono::duration<double>(read_time).count();
   if(write_seconds <= 0 || read_seconds <= 0)
   {
+    jsonError(json, "timing_failed", "Unable to measure elapsed time.");
     std::fputs("Error: Unable to measure elapsed time.\n", stderr);
     return 1;
   }
   const double mib = static_cast<double>(size_bytes) / chunk_size;
+  if(json)
+  {
+    std::ostringstream out;
+    out << "{\"schema_version\":1,\"command\":\"test\",\"ok\":true,\"device\":";
+    jsonString(out, display_path ? display_path : directory);
+    out << ",\"test_directory\":";
+    jsonString(out, directory);
+    out << ",\"bytes_tested\":" << size_bytes
+        << ",\"write_mib_per_second\":" << std::setprecision(17) << mib / write_seconds
+        << ",\"read_mib_per_second\":" << mib / read_seconds
+        << ",\"verification_passed\":true,\"temporary_file_removed\":true";
+    jsonWarnings(out, json->warnings);
+    out << "}\n";
+    std::cout << out.str();
+    return 0;
+  }
   std::cout << std::fixed << std::setprecision(2)
             << "Write speed (including flush): " << mib / write_seconds << " MiB/s\n"
             << "Read speed (excluding verification): " << mib / read_seconds << " MiB/s\n"

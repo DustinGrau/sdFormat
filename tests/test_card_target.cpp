@@ -5,6 +5,7 @@
 
 #include "card_list.h"
 #include "card_target.h"
+#include "json.h"
 
 static int scenario = 0;
 
@@ -52,6 +53,21 @@ int main()
      warning.str().find("Multiple locations found; testing the first: /first") == std::string::npos)
   {
     std::cerr << "Multiple locations were not reported or the first was not selected.\n";
+    return 1;
+  }
+  JsonStatus json;
+  if(resolveSpeedTestPath(card_path, directory, &json) != 0 ||
+     json.warnings.empty() || json.warnings.front().find("/first") == std::string::npos)
+  {
+    std::cerr << "Multiple locations were not included in the JSON warnings.\n";
+    return 1;
+  }
+  scenario = 3;
+  JsonStatus not_mounted;
+  if(resolveSpeedTestPath(card_path, directory, &not_mounted) == 0 ||
+     not_mounted.code != "card_not_mounted")
+  {
+    std::cerr << "A missing mount did not produce the expected error code.\n";
     return 1;
   }
   for(scenario = 3; scenario <= 5; ++scenario)

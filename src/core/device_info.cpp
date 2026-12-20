@@ -14,6 +14,7 @@
 
 #include "blockdev.h"
 #include "device_info.h"
+#include "json.h"
 
 #ifdef __APPLE__
 #include <cerrno>
@@ -29,10 +30,29 @@ constexpr std::size_t mbr_partition_size = 16;
 
 struct Partition
 {
+  std::size_t number;
   std::uint64_t first_lba;
   std::uint64_t sector_count;
   std::string description;
+  std::string type;
 };
+
+struct Filesystem
+{
+  std::string description;
+  std::string name;
+  std::optional<std::uint64_t> sector_size;
+  std::optional<std::uint64_t> cluster_size;
+};
+
+const char* filesystem_status(const Filesystem& filesystem)
+{
+  if(filesystem.name.empty())
+    return filesystem.description == "unreadable" ? "unreadable" : "unrecognized";
+  if(filesystem.name == "exFAT" && !filesystem.sector_size)
+    return "invalid_metadata";
+  return "recognized";
+}
 
 std::uint16_t read_u16(const std::uint8_t* data)
 {
@@ -104,16 +124,16 @@ const char* mbr_type_name(std::uint8_t type)
   }
 }
 
-std::string inspect_filesystem(const BlockDev& device, std::uint64_t first_lba)
+Filesystem inspect_filesystem(const BlockDev& device, std::uint64_t first_lba)
 {
   const std::uint64_t logical_sector_size = device.getDeviceSectorSize();
   if(logical_sector_size == 0 ||
      first_lba > (std::numeric_limits<std::uint64_t>::max)() / logical_sector_size)
-    return "unreadable";
+    return {"unreadable", "", {}, {}};
 
   std::vector<std::uint8_t> boot;
   if(!read_bytes(device, first_lba * logical_sector_size, 2048, boot))
-    return "unreadable";
+    return {"unreadable", "", {}, {}};
 
   const auto* data = boot.data();
   const bool boot_signature = boot.size() >= 512 &&
@@ -125,12 +145,13 @@ std::string inspect_filesystem(const BlockDev& device, std::uint64_t first_lba)
     if(sector_shift < 32 && cluster_shift < 63)
     {
       const std::uint64_t cluster_bytes = 1ull << cluster_shift;
-      return "exFAT (cluster size " + std::to_string(cluster_bytes) + " bytes)";
+      return {"exFAT (cluster size " + std::to_string(cluster_bytes) + " bytes)",
+              "exFAT", 1ull << sector_shift, cluster_bytes};
     }
-    return "exFAT (invalid sector/cluster shifts)";
+    return {"exFAT (invalid sector/cluster shifts)", "exFAT", {}, {}};
   }
   if(boot_signature && std::memcmp(data + 3, "NTFS    ", 8) == 0)
-    return "NTFS";
+    return {"NTFS", "NTFS", {}, {}};
 
   if(boot_signature && boot.size() >= 90)
   {
@@ -147,15 +168,16 @@ std::string inspect_filesystem(const BlockDev& device, std::uint64_t first_lba)
     {
       const std::uint64_t cluster_bytes =
           static_cast<std::uint64_t>(bytes_per_sector) * sectors_per_cluster;
-      return std::string(fat_name) + " (filesystem sector " +
-             std::to_string(bytes_per_sector) + " bytes, cluster " +
-             std::to_string(cluster_bytes) + " bytes)";
+      return {std::string(fat_name) + " (filesystem sector " +
+              std::to_string(bytes_per_sector) + " bytes, cluster " +
+              std::to_string(cluster_bytes) + " bytes)",
+              fat_name, bytes_per_sector, cluster_bytes};
     }
   }
 
   if(boot.size() >= 1082 && read_u16(data + 1080) == 0xEF53)
-    return "ext-family (ext2/3/4)";
-  return "unrecognized";
+    return {"ext-family (ext2/3/4)", "ext-family", {}, {}};
+  return {"unrecognized", "", {}, {}};
 }
 
 void print_partition(const BlockDev& device, std::size_t number,
@@ -168,7 +190,7 @@ void print_partition(const BlockDev& device, std::size_t number,
             << ", sectors " << partition.sector_count;
   if(partition.first_lba <= device_sectors &&
      partition.sector_count <= device_sectors - partition.first_lba)
-    std::cout << ", filesystem " << inspect_filesystem(device, partition.first_lba);
+    std::cout << ", filesystem " << inspect_filesystem(device, partition.first_lba).description;
   else
     std::cout << ", outside reported device capacity";
   std::cout << '\n';
@@ -233,8 +255,8 @@ bool read_gpt(const BlockDev& device, std::vector<Partition>& partitions)
     const std::uint64_t last_lba = read_u64(entry.data() + 40);
     if(last_lba < first_lba || last_lba - first_lba == (std::numeric_limits<std::uint64_t>::max)())
       return false;
-    gpt_partitions.push_back({first_lba, last_lba - first_lba + 1,
-                              std::move(type_name)});
+    gpt_partitions.push_back({static_cast<std::size_t>(index) + 1, first_lba, last_lba - first_lba + 1,
+                              type_name, std::move(type_name)});
   }
   partitions.insert(partitions.end(), gpt_partitions.begin(), gpt_partitions.end());
   return true;
@@ -303,18 +325,23 @@ int resolveMacInfoTarget(const char* path, std::string& target)
 }
 #endif
 
-int printDeviceInfo(const char* path)
+int printDeviceInfo(const char* path, JsonStatus* json)
 {
   std::string target = path;
 #ifdef __APPLE__
   const int resolve_result = resolveMacInfoTarget(path, target);
-  if(resolve_result != 0) return resolve_result;
+  if(resolve_result != 0)
+  {
+    jsonError(json, "target_resolution_failed", "Unable to identify the requested path; see standard error.");
+    return resolve_result;
+  }
 #endif
 
   BlockDev device;
   const int open_result = device.open(target.c_str(), false);
   if(open_result != 0)
   {
+    jsonError(json, "open_failed", "Unable to open the requested path read-only; see standard error.");
     std::fprintf(stderr, "Unable to open '%s' read-only (error %d).\n",
                  path, open_result);
 #ifdef __APPLE__
@@ -325,6 +352,7 @@ int printDeviceInfo(const char* path)
   }
   if(device.getDeviceSectorSize() == 0)
   {
+    jsonError(json, "invalid_sector_size", "The device reported an invalid logical sector size.");
     device.close();
     std::fputs("Device reported an invalid logical sector size.\n", stderr);
     return 1;
@@ -332,24 +360,25 @@ int printDeviceInfo(const char* path)
 
   const std::uint64_t total_sectors = device.getSectors();
   const std::uint64_t total_bytes = total_sectors * io_sector_bytes;
-  std::cout << "PATH: " << path << "\n"
-            << "Capacity: " << total_bytes << " bytes (" << total_sectors
-            << " 512-byte sectors)\n"
-            << "Logical sector size (reported, or assumed for image files): "
-            << device.getDeviceSectorSize() << " bytes\n";
+  if(!json)
+    std::cout << "PATH: " << path << "\n"
+              << "Capacity: " << total_bytes << " bytes (" << total_sectors
+              << " 512-byte sectors)\n"
+              << "Logical sector size (reported, or assumed for image files): "
+              << device.getDeviceSectorSize() << " bytes\n";
 
   std::vector<std::uint8_t> mbr;
   if(!read_bytes(device, 0, 512, mbr))
   {
+    jsonError(json, "metadata_read_failed", "Unable to read the device's partition metadata.");
     device.close();
     std::fprintf(stderr, "Unable to read the device's partition metadata.\n");
     return 1;
   }
 
-  const std::string whole_device_filesystem = inspect_filesystem(device, 0);
+  const Filesystem whole_device_filesystem = inspect_filesystem(device, 0);
   const bool has_whole_device_filesystem =
-      whole_device_filesystem != "unrecognized" &&
-      whole_device_filesystem != "unreadable";
+      !whole_device_filesystem.name.empty();
   std::vector<Partition> partitions;
   bool protective_mbr = false;
   for(std::size_t index = 0; index < (has_whole_device_filesystem ? 0 : 4); ++index)
@@ -361,34 +390,93 @@ int printDeviceInfo(const char* path)
     if(type == 0 || count == 0)
       continue;
     protective_mbr = protective_mbr || type == 0xEE;
-    partitions.push_back({first_lba, count,
-                          std::string("MBR ") + mbr_type_name(type)});
+    partitions.push_back({index + 1, first_lba, count,
+                          std::string("MBR ") + mbr_type_name(type),
+                          mbr_type_name(type)});
   }
 
   const bool has_mbr_signature = mbr[510] == 0x55 && mbr[511] == 0xAA;
   const bool has_gpt = protective_mbr && read_gpt(device, partitions);
   if(has_gpt)
   {
-    std::cout << "Partition table: GPT\n";
+    if(!json) std::cout << "Partition table: GPT\n";
     partitions.erase(std::remove_if(partitions.begin(), partitions.end(),
                                     [](const Partition& partition) {
                                       return partition.description == "MBR GPT protective";
                                     }),
                      partitions.end());
   }
-  else if(has_whole_device_filesystem)
+  else if(!json && has_whole_device_filesystem)
     std::cout << "Partition table: none detected (filesystem directly on device)\n";
-  else if(has_mbr_signature)
+  else if(!json && has_mbr_signature)
     std::cout << "Partition table: MBR"
               << (protective_mbr ? " (GPT header not recognized)" : "") << '\n';
-  else
+  else if(!json)
     std::cout << "Partition table: no recognized MBR/GPT signature\n";
 
-  if(partitions.empty())
+  if(json)
+  {
+    std::ostringstream out;
+    if(protective_mbr && !has_gpt)
+      json->warnings.push_back("GPT header not recognized.");
+    out << "{\"schema_version\":1,\"command\":\"info\",\"ok\":true,\"device\":";
+    jsonString(out, path);
+    out << ",\"capacity_bytes\":" << total_bytes
+        << ",\"sectors_512_bytes\":" << total_sectors
+        << ",\"logical_sector_size_bytes\":" << device.getDeviceSectorSize()
+        << ",\"partition_table\":";
+    if(has_gpt) jsonString(out, "GPT");
+    else if(!has_whole_device_filesystem && has_mbr_signature) jsonString(out, "MBR");
+    else out << "null";
+    out << ",\"whole_device_filesystem\":";
+    if(has_whole_device_filesystem) jsonString(out, whole_device_filesystem.name);
+    else out << "null";
+    out << ",\"whole_device_filesystem_status\":";
+    jsonString(out, filesystem_status(whole_device_filesystem));
+    out << ",\"whole_device_filesystem_sector_size_bytes\":";
+    if(whole_device_filesystem.sector_size) out << *whole_device_filesystem.sector_size;
+    else out << "null";
+    out << ",\"whole_device_cluster_size_bytes\":";
+    if(whole_device_filesystem.cluster_size) out << *whole_device_filesystem.cluster_size;
+    else out << "null";
+    out << ",\"partitions\":[";
+    const std::uint64_t device_sectors =
+        device.getSectors() * io_sector_bytes / device.getDeviceSectorSize();
+    for(std::size_t index = 0; index < partitions.size(); ++index)
+    {
+      const Partition& partition = partitions[index];
+      if(index) out << ',';
+      out << "{\"number\":" << partition.number << ",\"type\":";
+      jsonString(out, partition.type);
+      out << ",\"start_lba\":" << partition.first_lba
+          << ",\"sector_count\":" << partition.sector_count;
+      const bool in_bounds = partition.first_lba <= device_sectors &&
+                             partition.sector_count <= device_sectors - partition.first_lba;
+      const Filesystem filesystem = in_bounds ? inspect_filesystem(device, partition.first_lba) :
+                                                Filesystem{"outside reported device capacity", "", {}, {}};
+      out << ",\"filesystem\":";
+      if(filesystem.name.empty()) out << "null";
+      else jsonString(out, filesystem.name);
+      out << ",\"filesystem_status\":";
+      jsonString(out, in_bounds ? filesystem_status(filesystem) : "outside_device");
+      out << ",\"filesystem_sector_size_bytes\":";
+      if(filesystem.sector_size) out << *filesystem.sector_size;
+      else out << "null";
+      out << ",\"cluster_size_bytes\":";
+      if(filesystem.cluster_size) out << *filesystem.cluster_size;
+      else out << "null";
+      out << '}';
+    }
+    out << ']';
+    jsonWarnings(out, json->warnings);
+    out << "}\n";
+    std::cout << out.str();
+  }
+  else if(partitions.empty())
   {
     if(has_whole_device_filesystem)
       std::cout << "Whole-device filesystem: "
-                << (whole_device_filesystem.empty() ? "unrecognized" : whole_device_filesystem)
+                << whole_device_filesystem.description
                 << '\n';
     else
       std::cout << "Partitions: none recognized\n";

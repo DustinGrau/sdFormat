@@ -6,4 +6,5 @@
 int resolveMacInfoTarget(const char* path, std::string& target);
 #endif
 
-int printDeviceInfo(const char* path);
+struct JsonStatus;
+int printDeviceInfo(const char* path, JsonStatus* json = nullptr);

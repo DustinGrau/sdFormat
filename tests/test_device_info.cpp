@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "device_info.h"
+#include "json.h"
 
 #ifdef __APPLE__
 #include <cerrno>
@@ -35,7 +36,7 @@ int main()
   constexpr std::size_t image_size = 1024 * 1024;
   std::vector<unsigned char> image(image_size, 0);
 
-  const std::size_t partition_entry = 446;
+  const std::size_t partition_entry = 446 + 16;
   image[partition_entry + 4] = 0x06;
   write_u32(image, partition_entry + 8, 1);
   write_u32(image, partition_entry + 12, 128);
@@ -109,6 +110,12 @@ int main()
   std::ostringstream report;
   std::streambuf* previous_output = std::cout.rdbuf(report.rdbuf());
   const int result = printDeviceInfo(path.string().c_str());
+  const std::string text = report.str();
+  report.str("");
+  report.clear();
+  JsonStatus json;
+  const int json_result = printDeviceInfo(path.string().c_str(), &json);
+  const std::string json_output = report.str();
   std::cout.rdbuf(previous_output);
 
   bool unchanged = false;
@@ -121,13 +128,19 @@ int main()
   std::error_code remove_error;
   std::filesystem::remove(path, remove_error);
 
-  const std::string text = report.str();
   if(result != 0 || !unchanged ||
      text.find("PATH: " + path.string()) == std::string::npos ||
      text.find("Partition table: MBR") == std::string::npos ||
      text.find("MBR FAT16") == std::string::npos ||
      text.find("filesystem FAT16") == std::string::npos ||
-     text.find("cluster 4096 bytes") == std::string::npos)
+     text.find("cluster 4096 bytes") == std::string::npos ||
+     json_result != 0 ||
+     json_output.find("\"command\":\"info\",\"ok\":true") == std::string::npos ||
+     json_output.find("\"partition_table\":\"MBR\"") == std::string::npos ||
+     json_output.find("\"number\":2,\"type\":\"FAT16\",\"start_lba\":1,\"sector_count\":128") == std::string::npos ||
+     json_output.find("\"filesystem\":\"FAT16\"") == std::string::npos ||
+     json_output.find("\"cluster_size_bytes\":4096") == std::string::npos ||
+     json_output.find("Partition table:") != std::string::npos)
   {
     std::cerr << "Device information output or read-only behavior was unexpected:\n"
               << text;

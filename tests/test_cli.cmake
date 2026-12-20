@@ -18,6 +18,7 @@ function(check_help expected_result)
      NOT output MATCHES "--test" OR
      NOT output MATCHES "--info PATH" OR
      NOT output MATCHES "--test PATH" OR
+     NOT output MATCHES "--json" OR
      NOT output MATCHES "same PATH from --list" OR
      NOT output MATCHES "64 MiB" OR
      NOT output MATCHES "sudo" OR
@@ -103,4 +104,76 @@ endif()
 string(REGEX MATCH "Temporary file: ([^\r\n]+)" temporary_file "${output}")
 if(NOT temporary_file OR EXISTS "${CMAKE_MATCH_1}")
   message(FATAL_ERROR "Speed test did not report or remove its temporary file:\n${output}")
+endif()
+
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.19")
+  function(check_json expected_command expected_ok expected_exit)
+    execute_process(
+      COMMAND "${PROGRAM}" ${ARGN}
+      RESULT_VARIABLE result
+      OUTPUT_VARIABLE output
+      ERROR_VARIABLE error
+    )
+    string(JSON command ERROR_VARIABLE json_error GET "${output}" command)
+    if(json_error OR NOT "${command}" STREQUAL "${expected_command}" OR
+       NOT "${result}" STREQUAL "${expected_exit}")
+      message(FATAL_ERROR "Invalid JSON or exit status for '${ARGN}':\n${output}\n${error}\n${json_error}")
+    endif()
+    string(JSON version GET "${output}" schema_version)
+    string(JSON ok GET "${output}" ok)
+    string(JSON warnings_type TYPE "${output}" warnings)
+    if(NOT version EQUAL 1 OR NOT "${ok}" STREQUAL "${expected_ok}" OR
+       NOT warnings_type STREQUAL "ARRAY")
+      message(FATAL_ERROR "Unexpected JSON envelope for '${ARGN}':\n${output}")
+    endif()
+    set(json_output "${output}" PARENT_SCOPE)
+  endfunction()
+
+  check_json(list ON 0 --list --json)
+  string(JSON cards_type TYPE "${json_output}" cards)
+  if(NOT cards_type STREQUAL "ARRAY")
+    message(FATAL_ERROR "List JSON did not contain cards: ${json_output}")
+  endif()
+
+  check_json(info ON 0 --json --info "${PROGRAM}")
+  string(JSON capacity_type TYPE "${json_output}" capacity_bytes)
+  string(JSON partitions_type TYPE "${json_output}" partitions)
+  if(NOT capacity_type STREQUAL "NUMBER" OR NOT partitions_type STREQUAL "ARRAY")
+    message(FATAL_ERROR "Info JSON has unexpected fields: ${json_output}")
+  endif()
+
+  check_json(test ON 0 --test "${CMAKE_CURRENT_BINARY_DIR}" --json)
+  string(JSON bytes GET "${json_output}" bytes_tested)
+  string(JSON write_type TYPE "${json_output}" write_mib_per_second)
+  string(JSON verified GET "${json_output}" verification_passed)
+  string(JSON removed GET "${json_output}" temporary_file_removed)
+  if(NOT bytes EQUAL 67108864 OR NOT write_type STREQUAL "NUMBER" OR
+     NOT verified OR NOT removed OR json_output MATCHES "Writing test data")
+    message(FATAL_ERROR "Test JSON has unexpected fields: ${json_output}")
+  endif()
+
+  check_json(test OFF 1 --json --test "${PROGRAM}")
+  string(JSON error_code GET "${json_output}" error code)
+  if(NOT error_code STREQUAL "invalid_test_target")
+    message(FATAL_ERROR "Test failure did not have a stable error code: ${json_output}")
+  endif()
+
+  execute_process(
+    COMMAND "${PROGRAM}" --info "sdformat-nonexistent-json-target" --json
+    RESULT_VARIABLE result
+    OUTPUT_VARIABLE output
+    ERROR_VARIABLE error
+  )
+  string(JSON ok ERROR_VARIABLE json_error GET "${output}" ok)
+  string(JSON error_code ERROR_VARIABLE code_error GET "${output}" error code)
+  if("${result}" STREQUAL "0" OR json_error OR code_error OR ok OR
+     NOT error_code MATCHES "^(target_resolution_failed|open_failed)$")
+    message(FATAL_ERROR "Info failure did not produce JSON: ${output}\n${error}")
+  endif()
+
+  check_json(unknown OFF 1 --json "${PROGRAM}")
+  string(JSON error_code GET "${json_output}" error code)
+  if(NOT error_code STREQUAL "invalid_arguments")
+    message(FATAL_ERROR "Formatting with JSON was not rejected: ${json_output}")
+  endif()
 endif()

@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "card_list.h"
+#include "json.h"
 
 namespace {
 
@@ -61,13 +62,47 @@ std::string quoteForShell(const std::string& value)
 
 } // namespace
 
-int printSdCards(const char* executable)
+int printSdCards(const char* executable, JsonStatus* json)
 {
   std::vector<SdCard> cards;
   const int result = findSdCards(cards);
   if(result != 0)
+  {
+    jsonError(json, "card_discovery_failed", "Unable to find SD cards; see standard error.");
     return result;
+  }
 
+  std::sort(cards.begin(), cards.end(), [](const SdCard& a, const SdCard& b) {
+    return a.device < b.device;
+  });
+  if(json)
+  {
+    std::ostringstream out;
+    json->warnings.push_back("Some card readers do not identify their media as SD and may not appear.");
+    out << "{\"schema_version\":1,\"command\":\"list\",\"ok\":true,\"cards\":[";
+    for(std::size_t i = 0; i < cards.size(); ++i)
+    {
+      if(i) out << ',';
+      const SdCard& card = cards[i];
+      out << "{\"device\":";
+      jsonString(out, card.device);
+      out << ",\"size_bytes\":";
+      if(card.size_bytes) out << *card.size_bytes;
+      else out << "null";
+      out << ",\"mounted_volumes\":[";
+      for(std::size_t j = 0; j < card.mounted_volumes.size(); ++j)
+      {
+        if(j) out << ',';
+        jsonString(out, card.mounted_volumes[j]);
+      }
+      out << "],\"mounts_available\":" << (card.mounts_available ? "true" : "false") << '}';
+    }
+    out << ']';
+    jsonWarnings(out, json->warnings);
+    out << "}\n";
+    std::cout << out.str();
+    return 0;
+  }
   if(cards.empty())
     std::cout << "No SD cards found.\n";
   else
@@ -77,9 +112,6 @@ int printSdCards(const char* executable)
 #else
     const std::string command = quoteForShell(executable);
 #endif
-    std::sort(cards.begin(), cards.end(), [](const SdCard& a, const SdCard& b) {
-      return a.device < b.device;
-    });
     std::cout << "Identified SD cards:\n";
 #ifdef _WIN32
     std::cout << "Run PowerShell as administrator if card access is denied.\n";

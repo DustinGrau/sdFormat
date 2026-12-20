@@ -61,6 +61,7 @@ Card paths can change after reconnecting. Check `--list` and back up your data b
 | Option | Meaning |
 | --- | --- |
 | `--list` | List SD cards identified by the operating system |
+| `--json` | Return structured results for `--list`, `--info`, or `--test` |
 | `-l`, `--label` | Set a volume label, subject to filesystem-specific validation |
 | `-f`, `--force-fat32` | Select FAT32 instead of exFAT for larger cards |
 | `-c`, `--capacity` | Use a smaller capacity in 512-byte sectors when within the accepted range |
@@ -69,6 +70,8 @@ Card paths can change after reconnecting. Check `--list` and back up your data b
 | `-h`, `--help` | Display help |
 
 The unified CLI does not offer a separate erase or secure-wipe option.
+
+Use `--json` with `--list`, `--info PATH`, or `--test PATH` for one versioned JSON result on standard output. Errors use a nonzero exit code and may include additional diagnostics on standard error. Formatting does not support JSON. See [GUI.md](GUI.md) for the result fields.
 
 ### Read-only device inspection
 

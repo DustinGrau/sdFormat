@@ -14,5 +14,6 @@ struct SdCard
   bool mounts_available = true;
 };
 
+struct JsonStatus;
 int findSdCards(std::vector<SdCard>& cards);
-int printSdCards(const char* executable);
+int printSdCards(const char* executable, JsonStatus* json = nullptr);

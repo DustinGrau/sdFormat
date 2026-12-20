@@ -8,6 +8,7 @@
 #include <system_error>
 
 #include "speed_test.h"
+#include "json.h"
 
 static bool appearsInOrder(const std::string& text, std::initializer_list<const char*> messages)
 {
@@ -23,6 +24,24 @@ static bool appearsInOrder(const std::string& text, std::initializer_list<const 
 
 int main()
 {
+  JsonStatus cleanup_failure;
+  jsonError(&cleanup_failure, "test_file_cleanup_failed", "Could not remove the test file.");
+  cleanup_failure.test_directory = "/card";
+  cleanup_failure.temporary_file = "/card/test-file";
+  cleanup_failure.verification_passed = true;
+  cleanup_failure.temporary_file_removed = false;
+  std::ostringstream failure_report;
+  std::streambuf* previous_output = std::cout.rdbuf(failure_report.rdbuf());
+  printJsonFailure("test", cleanup_failure);
+  std::cout.rdbuf(previous_output);
+  if(failure_report.str().find("\"code\":\"test_file_cleanup_failed\"") == std::string::npos ||
+     failure_report.str().find("\"temporary_file\":\"/card/test-file\"") == std::string::npos ||
+     failure_report.str().find("\"temporary_file_removed\":false") == std::string::npos)
+  {
+    std::cerr << "Cleanup failure details were not reported.\n";
+    return 1;
+  }
+
   if(runSpeedTest(".", 0) == 0 || runSpeedTest(".", 1024) == 0)
   {
     std::cerr << "Invalid test size was accepted.\n";
@@ -57,8 +76,14 @@ int main()
   }
 
   std::ostringstream report;
-  std::streambuf* previous_output = std::cout.rdbuf(report.rdbuf());
+  previous_output = std::cout.rdbuf(report.rdbuf());
   const int result = runSpeedTest(dir.string().c_str(), 2ULL * 1024 * 1024, "card-path");
+  const std::string output = report.str();
+  report.str("");
+  report.clear();
+  JsonStatus json;
+  const int json_result = runSpeedTest(dir.string().c_str(), 2ULL * 1024 * 1024, "card-path", &json);
+  const std::string json_output = report.str();
   std::cout.rdbuf(previous_output);
 
   std::ifstream sentinel_file(sentinel);
@@ -69,7 +94,6 @@ int main()
   for(const auto& entry : std::filesystem::directory_iterator(dir))
     if(entry.path() != sentinel) only_sentinel = false;
 
-  const std::string output = report.str();
   const bool valid = result == 0 && contents == "preserve" && only_sentinel &&
                      appearsInOrder(output, {
                        "Testing card-path with 2 MiB",
@@ -85,7 +109,13 @@ int main()
                      }) &&
                      output.find("Write speed (including flush):") != std::string::npos &&
                      output.find("Read speed (excluding verification):") != std::string::npos &&
-                     output.find("Data verification passed. Test file removed.") != std::string::npos;
+                     output.find("Data verification passed. Test file removed.") != std::string::npos &&
+                     json_result == 0 &&
+                     json_output.find("\"command\":\"test\",\"ok\":true") != std::string::npos &&
+                     json_output.find("\"bytes_tested\":2097152") != std::string::npos &&
+                     json_output.find("\"verification_passed\":true,\"temporary_file_removed\":true") != std::string::npos &&
+                     json_output.find("Writing test data") == std::string::npos &&
+                     json.temporary_file_removed && *json.temporary_file_removed;
 
   std::filesystem::remove(sentinel, error);
   if(error)
