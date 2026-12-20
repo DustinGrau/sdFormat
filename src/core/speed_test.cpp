@@ -83,6 +83,7 @@ unsigned long process_id() { return GetCurrentProcessId(); }
 
 FileHandle create_file(const std::filesystem::path& path)
 {
+  // Use CreateFileW with explicit Windows 7+ compatible flags
   return CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr,
                      CREATE_NEW, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_NO_BUFFERING,
                      nullptr);
@@ -430,6 +431,27 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* di
     ok = false;
   }
   if(!json) std::cout << "Removing temporary file...\n" << std::flush;
+  
+  // Use native Windows API for file removal to avoid STL issues with Windows version macros
+  #ifdef _WIN32
+  if(!DeleteFileW(path.c_str()))
+  {
+    const DWORD err = GetLastError();
+    if(err != ERROR_FILE_NOT_FOUND)
+    {
+      std::fprintf(stderr, "Error: Could not remove test file '%s' (Windows error %lu).\n",
+                   path.string().c_str(), err);
+      if(json)
+      {
+        json->temporary_file_removed = false;
+        if(ok) jsonError(json, "test_file_cleanup_failed", "Could not remove the test file; see standard error.");
+        else json->warnings.push_back("Could not remove the test file; see standard error.");
+      }
+      ok = false;
+    }
+  }
+  else if(json) json->temporary_file_removed = true;
+  #else
   if(!std::filesystem::remove(path, error))
   {
     std::fprintf(stderr, "Error: Could not remove test file '%s'%s%s.\n",
@@ -444,6 +466,7 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* di
     ok = false;
   }
   else if(json) json->temporary_file_removed = true;
+  #endif
   if(!ok) return 1;
 
   const double write_seconds = std::chrono::duration<double>(write_time).count();

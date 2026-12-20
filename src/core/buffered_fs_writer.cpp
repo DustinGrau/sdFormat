@@ -17,10 +17,10 @@ int BufferedFsWriter::fill(const u64 offset) noexcept
 
 	// Align to buffer size.
 	const u64 distance = offset - pos;
-	const u32 misalignment = ((pos + m_blkMask) & ~((u64)m_blkMask)) - pos;
+	const u32 misalignment = static_cast<u32>(((pos + m_blkMask) & ~((u64)m_blkMask)) - pos);
 	if(misalignment > 0)
 	{
-		const u32 fillSize = distance < misalignment ? distance : misalignment;
+		const u32 fillSize = distance < misalignment ? static_cast<u32>(distance) : misalignment;
 		memset(&m_buf[pos & m_blkMask], 0, fillSize);
 		if(fillSize == misalignment)
 		{
@@ -37,7 +37,7 @@ int BufferedFsWriter::fill(const u64 offset) noexcept
 		memset(m_buf.get(), 0, m_blkSize);
 		do
 		{
-			const int res = BlockDev::write(m_buf.get(), pos / 512, m_blkSize / 512);
+			const int res = BlockDev::write(m_buf.get(), pos / 512, static_cast<u32>(m_blkSize / 512));
 			if(res != 0) return res;
 
 			pos += m_blkSize;
@@ -65,10 +65,10 @@ int BufferedFsWriter::write(const void *buf, const u64 size) noexcept
 
 	// Align to buffer size.
 	const u8 *_buf = reinterpret_cast<const u8*>(buf);
-	const u32 misalignment = ((pos + m_blkMask) & ~((u64)m_blkMask)) - pos;
+	const u32 misalignment = static_cast<u32>(((pos + m_blkMask) & ~((u64)m_blkMask)) - pos);
 	if(misalignment > 0)
 	{
-		const u32 copySize = size < misalignment ? size : misalignment;
+		const u32 copySize = size < misalignment ? static_cast<u32>(size) : misalignment;
 		memcpy(&m_buf[pos & m_blkMask], _buf, copySize);
 		if(copySize == misalignment)
 		{
@@ -82,7 +82,7 @@ int BufferedFsWriter::write(const void *buf, const u64 size) noexcept
 	// Write full blocks.
 	while(pos < (end & ~((u64)m_blkMask))) // TODO: Use this same calculation in seekAndFill()?
 	{
-		const int res = BlockDev::write(_buf, pos / 512, m_blkSize / 512);
+			const int res = BlockDev::write(_buf, pos / 512, static_cast<u32>(m_blkSize / 512));
 		if(res != 0) return res;
 
 		_buf += m_blkSize;
@@ -104,7 +104,7 @@ int BufferedFsWriter::close(void) noexcept
 	// Align to sector size.
 	constexpr u32 secMask = BlockDev::getSectorSize() - 1;
 	const u64 pos = m_pos;
-	const u32 misalignment = ((pos + secMask) & ~((u64)secMask)) - pos;
+	const u32 misalignment = static_cast<u32>(((pos + secMask) & ~((u64)secMask)) - pos);
 	memset(&m_buf[pos & m_blkMask], 0, misalignment);
 
 	const u64 wrCount = ((pos + misalignment) & m_blkMask) / 512;

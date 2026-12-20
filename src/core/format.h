@@ -14,6 +14,9 @@
 #define LOG2PHY(x, bps)     ((x) * ((bps)>>9)) // Logical to physical sectors.
 
 
+#pragma warning(push)
+#pragma warning(disable: 4201)  // nonstandard extension used: nameless struct/union
+
 union ArgFlags
 {
 	struct
@@ -25,7 +28,12 @@ union ArgFlags
 	u8 allFlags;
 };
 
+#pragma warning(pop)
+
 // Note: Unless specified otherwise everything is in logical sectors.
+#pragma warning(push)
+#pragma warning(disable: 4201)  // nonstandard extension used: nameless struct/union
+
 typedef struct
 {
 	u64 totSec;
@@ -56,6 +64,8 @@ typedef struct
 	u8  heads;
 	u8  secPerTrk;
 } FormatParams;
+
+#pragma warning(pop)
 
 
 

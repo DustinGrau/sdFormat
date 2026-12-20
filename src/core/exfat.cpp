@@ -27,7 +27,7 @@ void calcFormatExFat(FormatParams &params)
 static u32 calcExFatBootChecksum(const u8 *data, const u16 bytesPerSector)
 {
 	u32 checksum = 0;
-	for(unsigned i = 0; i < (bytesPerSector * 11); i++)
+	for(u16 i = 0; i < (bytesPerSector * 11); i++)
 	{
 		// Don't checksum volumeFlags and percentInUse.
 		if(i == 106 || i == 107 || i == 112) continue;
@@ -90,7 +90,7 @@ int makeFsExFat(const FormatParams &params, BufferedFsWriter &dev, const std::u1
 	const u32 bitsPerClus       = bytesPerClus * 8;
 	const u32 clusterCount      = params.clusterCount;
 	const u32 bitmapClus        = util::udivCeil(clusterCount, bitsPerClus);
-	const u32 upCaseClus        = util::udivCeil(sizeof(g_upCaseTable), bytesPerClus);
+	const u32 upCaseClus        = util::udivCeil(static_cast<u32>(sizeof(g_upCaseTable)), bytesPerClus);
 	const u32 fatOffset         = params.fatOffset;
 	const u32 clusterHeapOffset = params.clusterHeapOffset;
 	ExfatBootSec *const bs = reinterpret_cast<ExfatBootSec*>(bootRegion.get());
@@ -117,7 +117,7 @@ int makeFsExFat(const FormatParams &params, BufferedFsWriter &dev, const std::u1
 	// ----------------------------------------------------------------
 	// Extended Boot Sectors.
 	// Unused. We just set the correct signatures.
-	for(unsigned i = 1; i < 9; i++)
+	for(u16 i = 1; i < 9; i++)
 		*reinterpret_cast<u32*>(&bootRegion[bytesPerSec * i + bytesPerSec - 4]) = EBS_EXT_BOOT_SIG;
 
 	// ----------------------------------------------------------------
@@ -131,7 +131,7 @@ int makeFsExFat(const FormatParams &params, BufferedFsWriter &dev, const std::u1
 	// ----------------------------------------------------------------
 	// Boot Checksum.
 	const u32 bootChecksum = calcExFatBootChecksum(bootRegion.get(), bytesPerSec);
-	for(unsigned i = 0; i < bytesPerSec / 4; i++)
+	for(u16 i = 0; i < bytesPerSec / 4; i++)
 		*reinterpret_cast<u32*>(&bootRegion[bytesPerSec * 11 + i * 4]) = bootChecksum;
 
 	// Write main boot region.
