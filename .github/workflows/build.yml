@@ -7,41 +7,24 @@ on:
     branches: [ main ]
 
 jobs:
-  build-linux:
-    runs-on: ubuntu-latest
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-20.04, ubuntu-22.04, ubuntu-24.04, windows-2019, windows-2022, macos-12, macos-14, macos-15]
+      fail-fast: false
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build
-      - run: ctest --test-dir build --output-on-failure
-      - uses: actions/upload-artifact@v7
+      - name: Configure
+        run: cmake -S . -B build ${{ runner.os == 'Windows' && '' || '-DCMAKE_BUILD_TYPE=Release' }}
+      - name: Build
+        run: cmake --build build ${{ runner.os == 'Windows' && '--config Release' || '' }}
+      - name: Test
+        run: ctest --test-dir build ${{ runner.os == 'Windows' && '-C Release' || '' }} --output-on-failure
+      - name: Upload artifacts
+        if: success()
+        uses: actions/upload-artifact@v7
         with:
-          name: sdFormat-linux
-          path: build/sdFormat
-          if-no-files-found: error
-
-  build-windows:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v6
-      - run: cmake -S . -B build
-      - run: cmake --build build --config Release
-      - run: ctest --test-dir build -C Release --output-on-failure
-      - uses: actions/upload-artifact@v7
-        with:
-          name: sdFormat-windows
-          path: build/Release/sdFormat.exe
-          if-no-files-found: error
-
-  build-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v6
-      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build
-      - run: ctest --test-dir build --output-on-failure
-      - uses: actions/upload-artifact@v7
-        with:
-          name: sdFormat-macos
-          path: build/sdFormat
+          name: sdFormat-${{ matrix.os }}
+          path: ${{ runner.os == 'Windows' && 'build/Release/sdFormat.exe' || 'build/sdFormat' }}
           if-no-files-found: error
