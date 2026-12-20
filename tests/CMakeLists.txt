@@ -6,3 +6,11 @@ add_test(
   NAME sdFormatCliTest
   COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:sdFormat>" -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cli.cmake"
 )
+
+add_executable(test_device_info
+  test_device_info.cpp
+  ../src/core/device_info.cpp
+  ../src/impl/blockdev_${SDFORMAT_PLATFORM}.cpp
+)
+target_include_directories(test_device_info PRIVATE ../src/core)
+add_test(NAME sdFormatDeviceInfoTest COMMAND test_device_info)

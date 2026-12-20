@@ -1,0 +1,84 @@
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "device_info.h"
+
+static void write_u16(std::vector<unsigned char>& image, std::size_t offset,
+                      unsigned value)
+{
+  image[offset] = static_cast<unsigned char>(value);
+  image[offset + 1] = static_cast<unsigned char>(value >> 8);
+}
+
+static void write_u32(std::vector<unsigned char>& image, std::size_t offset,
+                      unsigned value)
+{
+  for(unsigned byte = 0; byte < 4; ++byte)
+    image[offset + byte] = static_cast<unsigned char>(value >> (byte * 8));
+}
+
+int main()
+{
+  constexpr std::size_t image_size = 1024 * 1024;
+  std::vector<unsigned char> image(image_size, 0);
+
+  const std::size_t partition_entry = 446;
+  image[partition_entry + 4] = 0x06;
+  write_u32(image, partition_entry + 8, 1);
+  write_u32(image, partition_entry + 12, 128);
+  image[510] = 0x55;
+  image[511] = 0xAA;
+
+  const std::size_t boot_sector = 512;
+  write_u16(image, boot_sector + 11, 512);
+  image[boot_sector + 13] = 8;
+  write_u16(image, boot_sector + 14, 1);
+  image[boot_sector + 16] = 2;
+  std::memcpy(image.data() + boot_sector + 54, "FAT16   ", 8);
+  image[boot_sector + 510] = 0x55;
+  image[boot_sector + 511] = 0xAA;
+
+  const auto nonce = std::chrono::high_resolution_clock::now().time_since_epoch().count();
+  const auto path = std::filesystem::temp_directory_path() /
+                    ("sdformat-info-" + std::to_string(nonce) + ".img");
+  {
+    std::ofstream file(path, std::ios::binary);
+    if(!file || !file.write(reinterpret_cast<const char*>(image.data()), image.size()))
+      return 1;
+  }
+
+  std::ostringstream report;
+  std::streambuf* previous_output = std::cout.rdbuf(report.rdbuf());
+  const int result = printDeviceInfo(path.string().c_str());
+  std::cout.rdbuf(previous_output);
+
+  bool unchanged = false;
+  {
+    std::ifstream file(path, std::ios::binary);
+    std::vector<unsigned char> after(image_size);
+    unchanged = file && static_cast<bool>(
+        file.read(reinterpret_cast<char*>(after.data()), after.size())) && after == image;
+  }
+  std::error_code remove_error;
+  std::filesystem::remove(path, remove_error);
+
+  const std::string text = report.str();
+  if(result != 0 || !unchanged ||
+     text.find("Partition table: MBR") == std::string::npos ||
+     text.find("MBR FAT16") == std::string::npos ||
+     text.find("filesystem FAT16") == std::string::npos ||
+     text.find("cluster 4096 bytes") == std::string::npos)
+  {
+    std::cerr << "Device information output or read-only behavior was unexpected:\n"
+              << text;
+    return 1;
+  }
+  return remove_error ? 1 : 0;
+}

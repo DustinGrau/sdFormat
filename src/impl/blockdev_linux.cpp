@@ -10,6 +10,7 @@
 #include <sys/ioctl.h> // ioctl()...
 #include <sys/stat.h>  // S_IRUSR, S_IWUSR...
 #include <unistd.h>    // write(), close()...
+#include <limits.h>
 #include "types.h"
 #include "blockdev.h"
 
@@ -21,9 +22,20 @@
 static int checkDevice(const char *const path)
 {
 	int res = EINVAL; // By default assume the given path is not a suitable device.
-	char cmd[64] = "/usr/bin/lsblk -dnr -oTYPE,HOTPLUG,PHY-SEC ";
-	strncpy(&cmd[43], path, sizeof(cmd) - 43);
-	cmd[sizeof(cmd) - 1] = '\0';
+	for(const char *p = path; *p != '\0'; ++p)
+	{
+		const char c = *p;
+		if(!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+		     (c >= '0' && c <= '9') || c == '/' || c == '_' ||
+		     c == '-' || c == '.'))
+			return EINVAL;
+	}
+
+	char cmd[PATH_MAX + 96] = "/usr/bin/lsblk -dnr -oTYPE,HOTPLUG,PHY-SEC -- ";
+	const size_t prefixSize = strlen(cmd);
+	if(strlen(path) >= sizeof(cmd) - prefixSize)
+		return EINVAL;
+	strcpy(cmd + prefixSize, path);
 	FILE *const p = ::popen(cmd, "r");
 	if(p == nullptr)
 	{
@@ -56,20 +68,23 @@ int BlockDev::open(const char *const path, const bool rw) noexcept
 	int fd = -1;
 	do
 	{
-		res = checkDevice(path);
-		errno = res; // For perror() at the end.
-		if(res == EINVAL)
+		if(rw)
 		{
-			fputs("Error: Not a suitable block device.\n", stderr);
-			break;
+			res = checkDevice(path);
+			errno = res; // For perror() at the end.
+			if(res == EINVAL)
+			{
+				fputs("Error: Not a suitable block device.\n", stderr);
+				break;
+			}
+			else if(res != 0)
+				break;
 		}
-		else if(res != 0)
-			break;
 
 		// Note: There is no reliable way of locking block device files so we don't and hope nothing explodes.
 		//       flock() only works between processes using it.
 		// Under Linux opening a mounted block device with O_EXCL will fail with EBUSY.
-		fd = ::open(path, (rw ? O_RDWR : O_RDONLY) | O_EXCL);
+		fd = ::open(path, rw ? (O_RDWR | O_EXCL) : O_RDONLY);
 		if(fd == -1)
 		{
 			res = errno;
@@ -80,10 +95,34 @@ int BlockDev::open(const char *const path, const bool rw) noexcept
 			break;
 		}
 
-		u64 diskSize;
-		if(ioctl(fd, BLKGETSIZE64, &diskSize) == -1)
+		struct stat fileStat{};
+		if(fstat(fd, &fileStat) == -1)
 		{
 			res = errno;
+			break;
+		}
+
+		u64 diskSize;
+		int logicalSectorSize = m_sectorSize;
+		if(S_ISREG(fileStat.st_mode) && !rw)
+			diskSize = static_cast<u64>(fileStat.st_size);
+		else if(S_ISBLK(fileStat.st_mode))
+		{
+			if(ioctl(fd, BLKGETSIZE64, &diskSize) == -1 ||
+			   ioctl(fd, BLKSSZGET, &logicalSectorSize) == -1)
+			{
+				res = errno;
+				break;
+			}
+		}
+		else
+		{
+			res = EINVAL;
+			break;
+		}
+		if(logicalSectorSize <= 0)
+		{
+			res = EINVAL;
 			break;
 		}
 
@@ -101,6 +140,7 @@ int BlockDev::open(const char *const path, const bool rw) noexcept
 
 		m_fd = fd;
 		m_sectors = diskSize / m_sectorSize;
+		m_deviceSectorSize = static_cast<u32>(logicalSectorSize);
 	} while(0);
 
 	if(res != 0)
@@ -123,9 +163,9 @@ int BlockDev::read(void *buf, const u64 sector, const u64 count) const noexcept
 		// Limit of 1 GiB chunks.
 		const size_t blkSize = (totSize > 0x40000000 ? 0x40000000 : totSize);
 		const ssize_t _read = ::pread(fd, _buf, blkSize, offset);
-		if(_read == -1)
+		if(_read <= 0)
 		{
-			res = errno;
+			res = _read == 0 ? EIO : errno;
 			break;
 		}
 
@@ -192,4 +232,5 @@ void BlockDev::close(void) noexcept
 	m_dirty = false;
 	m_fd = -1;
 	m_sectors = 0;
+	m_deviceSectorSize = m_sectorSize;
 }

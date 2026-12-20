@@ -9,16 +9,19 @@
 #include <string>
 
 #include "errors.h"
+#include "device_info.h"
 #include "format.h"
 #include "verbose_printf.h"
 
 static void print_help()
 {
   puts("sdFormat 2.0.0\n"
-       "Usage: sdFormat [OPTIONS...] DEVICE\n\n"
+       "Usage: sdFormat [OPTIONS...] DEVICE\n"
+       "       sdFormat --info DEVICE\n\n"
        "WARNING: Formatting destroys existing data on the selected device.\n"
        "Formatting does not securely erase data. Back up your data first.\n\n"
        "Options:\n"
+       "      --info               Inspect a device without modifying it.\n"
        "  -l, --label LABEL        Volume label.\n"
        "  -f, --force-fat32        Force FAT32 for SDXC cards.\n"
        "  -c, --capacity SECTORS   Override capacity for test devices.\n"
@@ -35,6 +38,7 @@ int main(int argc, char* const argv[])
   std::string label;
   u64 override_sectors = 0;
   const char* device = nullptr;
+  bool info_mode = false;
 
   for(int i = 1; i < argc; ++i)
   {
@@ -44,7 +48,9 @@ int main(int argc, char* const argv[])
       print_help();
       return 0;
     }
-    if(std::strcmp(arg, "-b") == 0 || std::strcmp(arg, "--big-clusters") == 0)
+    if(std::strcmp(arg, "--info") == 0)
+      info_mode = true;
+    else if(std::strcmp(arg, "-b") == 0 || std::strcmp(arg, "--big-clusters") == 0)
       flags.bigClusters = 1;
     else if(std::strcmp(arg, "-f") == 0 || std::strcmp(arg, "--force-fat32") == 0)
       flags.forceFat32 = 1;
@@ -108,9 +114,18 @@ int main(int argc, char* const argv[])
     return ERR_INVALID_ARG;
   }
 
+  if(info_mode && (flags.bigClusters || flags.forceFat32 || flags.verbose ||
+                   !label.empty() || override_sectors != 0))
+  {
+    std::fputs("Error: --info cannot be combined with formatting options.\n", stderr);
+    return ERR_INVALID_ARG;
+  }
+
   try
   {
     setVerboseMode(flags.verbose);
+    if(info_mode)
+      return printDeviceInfo(device);
     std::fprintf(stderr, "WARNING: Formatting %s destroys existing data and does not securely erase it.\n", device);
     return formatSd(device, label, flags, override_sectors);
   }

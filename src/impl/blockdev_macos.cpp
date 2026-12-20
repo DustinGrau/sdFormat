@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <fcntl.h>
 #include <sys/disk.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "types.h"
@@ -12,7 +14,7 @@
 
 int BlockDev::open(const char* const path, const bool rw) noexcept
 {
-  const int fd = ::open(path, (rw ? O_RDWR : O_RDONLY) | O_EXCL);
+  const int fd = ::open(path, rw ? (O_RDWR | O_EXCL) : O_RDONLY);
   if(fd == -1)
   {
     std::perror("Failed to open block device");
@@ -22,13 +24,35 @@ int BlockDev::open(const char* const path, const bool rw) noexcept
   uint64_t size = 0;
   if(ioctl(fd, DKIOCGETBLOCKCOUNT, &size) == -1)
   {
+    struct stat file_stat{};
+    if(rw || fstat(fd, &file_stat) == -1 || !S_ISREG(file_stat.st_mode))
+    {
+      const int res = errno;
+      ::close(fd);
+      return res;
+    }
+    m_fd = fd;
+    m_sectors = static_cast<u64>(file_stat.st_size) / m_sectorSize;
+    m_deviceSectorSize = m_sectorSize;
+    return 0;
+  }
+
+  uint32_t sector_size = m_sectorSize;
+  if(ioctl(fd, DKIOCGETBLOCKSIZE, &sector_size) == -1)
+  {
     const int res = errno;
     ::close(fd);
     return res;
   }
+  if(sector_size == 0)
+  {
+    ::close(fd);
+    return EINVAL;
+  }
 
   m_fd = fd;
-  m_sectors = size;
+  m_sectors = size * sector_size / m_sectorSize;
+  m_deviceSectorSize = sector_size;
   return 0;
 }
 
@@ -78,4 +102,5 @@ void BlockDev::close() noexcept
   m_dirty = false;
   m_fd = -1;
   m_sectors = 0;
+  m_deviceSectorSize = m_sectorSize;
 }

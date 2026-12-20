@@ -16,6 +16,7 @@ class BlockDev
 {
 	static constexpr u32 m_sectorSize = 512;
 	bool m_dirty;
+	u32 m_deviceSectorSize;
 #if defined(_WIN32)
 	HANDLE m_handle = INVALID_HANDLE_VALUE;
 	std::string pDrvPath;
@@ -33,7 +34,7 @@ class BlockDev
 
 
 public:
-	BlockDev(void) noexcept : m_dirty(false),
+	BlockDev(void) noexcept : m_dirty(false), m_deviceSectorSize(m_sectorSize),
 #if defined(_WIN32)
 		m_sectors(0) {}
 #else
@@ -71,6 +72,11 @@ public:
 	 * @return     The number of sectors.
 	 */
 	u64 getSectors(void) const noexcept {return m_sectors;}
+
+	/**
+	 * @brief      Returns the device's reported logical sector size.
+	 */
+	u32 getDeviceSectorSize(void) const noexcept {return m_deviceSectorSize;}
 
 	/**
 	 * @brief      Reads sectors from the block device.

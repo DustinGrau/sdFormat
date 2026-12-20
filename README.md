@@ -50,6 +50,10 @@ With a single-configuration generator, the executable is typically `build/sdForm
 
 The unified CLI does not offer a separate erase or secure-wipe option.
 
+### Read-only device inspection
+
+Use `sdFormat --info DEVICE` to report the device's capacity, logical sector size, detected MBR/GPT partition table, partition extents, and recognizable filesystem signatures such as FAT, exFAT, NTFS, or ext-family. This is a read-only inspection; filesystem identification is signature-based and may be reported as unrecognized. It cannot reliably identify which program created the filesystem, measure transfer speed, or determine filesystem health.
+
 ## Tests and CI
 
 After building, run the current test from the build directory:
@@ -59,7 +63,7 @@ cd build
 ctest -C Release --output-on-failure
 ```
 
-The current tests cover a type-size smoke check and CLI help and option handling; they do not validate formatted filesystems, platform safety, or hardware compatibility. The [GitHub Actions workflow](.github/workflows/build.yml) runs builds and these tests on Linux, Windows, and macOS for pushes to `main` or `develop` and pull requests targeting `main`. Passing CI would not establish that formatting is safe or SD-compliant.
+The current tests cover a type-size smoke check, CLI help and option handling, and read-only inspection of a synthetic MBR/FAT16 image. They do not validate formatted filesystems, platform safety, or hardware compatibility. The [GitHub Actions workflow](.github/workflows/build.yml) runs builds and these tests on Linux, Windows, and macOS for pushes to `main` or `develop` and pull requests targeting `main`. Passing CI would not establish that formatting is safe or SD-compliant.
 
 ### Downloading test binaries
 

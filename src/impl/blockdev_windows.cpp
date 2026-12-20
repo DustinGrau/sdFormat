@@ -7,13 +7,20 @@
 #include <windows.h>
 #include <winioctl.h>
 
-int BlockDev::open(const char* const path, const bool) noexcept
+int BlockDev::open(const char* const path, const bool rw) noexcept
 {
   std::string full_path = path;
-  if(full_path.rfind("\\\\.\\", 0) != 0)
+  const bool device_namespace = full_path.rfind("\\\\.\\", 0) == 0 ||
+                                full_path.rfind("\\\\?\\", 0) == 0;
+  const bool absolute_file_path = full_path.size() >= 3 &&
+                                  ((full_path[0] >= 'A' && full_path[0] <= 'Z') ||
+                                   (full_path[0] >= 'a' && full_path[0] <= 'z')) &&
+                                  full_path[1] == ':' &&
+                                  (full_path[2] == '\\' || full_path[2] == '/');
+  if(!device_namespace && !(absolute_file_path && !rw))
     full_path = "\\\\.\\" + full_path;
 
-  m_handle = CreateFileA(full_path.c_str(), GENERIC_READ | GENERIC_WRITE,
+  m_handle = CreateFileA(full_path.c_str(), rw ? (GENERIC_READ | GENERIC_WRITE) : GENERIC_READ,
                          FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
                          OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
   if(m_handle == INVALID_HANDLE_VALUE)
@@ -24,13 +31,40 @@ int BlockDev::open(const char* const path, const bool) noexcept
   if(!DeviceIoControl(m_handle, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX,
                       nullptr, 0, &geometry, sizeof(geometry), &returned, nullptr))
   {
-    const int res = static_cast<int>(GetLastError());
-    CloseHandle(m_handle);
-    m_handle = INVALID_HANDLE_VALUE;
-    return res;
+    LARGE_INTEGER file_size{};
+    if(rw)
+    {
+      const int res = static_cast<int>(GetLastError());
+      CloseHandle(m_handle);
+      m_handle = INVALID_HANDLE_VALUE;
+      return res;
+    }
+    if(!GetFileSizeEx(m_handle, &file_size))
+    {
+      const int res = static_cast<int>(GetLastError());
+      CloseHandle(m_handle);
+      m_handle = INVALID_HANDLE_VALUE;
+      return res;
+    }
+    if(file_size.QuadPart < 0)
+    {
+      CloseHandle(m_handle);
+      m_handle = INVALID_HANDLE_VALUE;
+      return ERROR_INVALID_DATA;
+    }
+    m_sectors = static_cast<u64>(file_size.QuadPart / m_sectorSize);
+    m_deviceSectorSize = m_sectorSize;
+    return 0;
   }
 
+  if(geometry.Geometry.BytesPerSector == 0)
+  {
+    CloseHandle(m_handle);
+    m_handle = INVALID_HANDLE_VALUE;
+    return ERROR_INVALID_DATA;
+  }
   m_sectors = static_cast<u64>(geometry.DiskSize.QuadPart / m_sectorSize);
+  m_deviceSectorSize = geometry.Geometry.BytesPerSector;
   return 0;
 }
 
@@ -74,5 +108,6 @@ void BlockDev::close() noexcept
   }
   m_dirty = false;
   m_sectors = 0;
+  m_deviceSectorSize = m_sectorSize;
 }
 #endif

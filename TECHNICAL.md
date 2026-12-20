@@ -19,13 +19,19 @@ The public overview does not establish the exact alignment table or prove this p
 
 ## Formatting pipeline
 
-1. [`main.cpp`](src/main.cpp) parses options and calls `formatSd`.
+1. [`main.cpp`](src/main.cpp) parses options and dispatches either read-only device inspection or formatting.
 2. [`format.cpp`](src/core/format.cpp) opens the specified device through `BufferedFsWriter`, drops privileges where implemented, and obtains the reported capacity. It rejects capacities below 64 KiB; a valid lower capacity override can limit the layout.
 3. The formatter chooses a filesystem, cluster size, alignment, and geometry using its capacity table. It calculates layout parameters and checks some FAT/exFAT size and cluster constraints.
 4. It validates an optional label, writes a single MBR partition, and initializes filesystem metadata.
 5. [`BufferedFsWriter`](src/core/buffered_fs_writer.h) buffers sequential writes and zero-fills gaps; its close operation writes remaining buffered data and closes the backend. It is an overwriting writer, not a read-modify-write interface.
 
 Formatting destroys existing data by replacing metadata; it does not securely erase every data sector, and the unified CLI has no separate erase or secure-wipe option. A successful format is not evidence that previous data is unrecoverable. The code also does not verify the formatted filesystem by mounting or reading it back.
+
+## Read-only device inspection
+
+`sdFormat --info DEVICE` opens the target read-only and reports its capacity, logical sector size, detected MBR or GPT partition entries, and filesystem signatures at partition starts. It recognizes common FAT, exFAT, NTFS, and ext-family signatures. For FAT and exFAT it also reports sector or cluster sizing when available. It can inspect a raw filesystem image file on platforms whose read-only backend supports regular files.
+
+This is signature inspection, not filesystem validation: corrupted, unusual, encrypted, or unsupported layouts may be reported as unrecognized, and the tool does not mount filesystems, recover labels, or report health. It cannot reliably identify which program created the filesystem. GPT entries are bounded and parsed for display, but their CRCs are not verified. The mode does not write to the target and cannot be combined with formatting options.
 
 ## Capacity and alignment policy
 
@@ -72,7 +78,7 @@ The core assumes 512-byte physical sectors. Platform-specific build, privilege, 
 
 ## Verification still needed
 
-The current tests cover a type-size smoke check and CLI help and option handling. The following work is needed before claiming correctness or compliance:
+The current tests cover a type-size smoke check, CLI help and option handling, and read-only inspection of a synthetic MBR/FAT16 image. The following work is needed before claiming correctness or compliance:
 
 - Build and test the unified project on each supported toolchain and OS.
 - Compare FAT and exFAT output with known-good fixtures and filesystem validators across capacity boundaries and optional modes.
