@@ -7,6 +7,7 @@
 #include "speed_test.h"
 #include "json.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -30,6 +31,9 @@ namespace {
 
 constexpr std::size_t chunk_size = 1024 * 1024;
 constexpr std::size_t alignment = 65536;
+constexpr std::size_t audio_block_size = 4096;
+constexpr std::size_t audio_block_limit_ms = 23;
+constexpr std::size_t audio_iterations = 4;
 
 unsigned char* aligned_buffer(std::vector<unsigned char>& storage)
 {
@@ -37,6 +41,27 @@ unsigned char* aligned_buffer(std::vector<unsigned char>& storage)
   const auto offset = (alignment - address % alignment) % alignment;
   return storage.data() + offset;
 }
+
+struct AudioLatencyStats {
+  std::vector<std::uint64_t> latencies_us;
+  std::uint64_t total_reads = 0;
+  std::uint64_t failed_reads = 0;
+  std::uint64_t max_latency_us = 0;
+
+  void record(std::uint64_t latency_us) {
+    latencies_us.push_back(latency_us);
+    total_reads++;
+    if(latency_us > max_latency_us) max_latency_us = latency_us;
+  }
+
+  std::uint64_t percentile(unsigned p) const {
+    if(latencies_us.empty()) return 0;
+    std::vector<std::uint64_t> sorted = latencies_us;
+    std::sort(sorted.begin(), sorted.end());
+    const std::size_t idx = (sorted.size() * p) / 100;
+    return sorted[idx < sorted.size() ? idx : sorted.size() - 1];
+  }
+};
 
 void fill_pattern(unsigned char* buffer, std::uint64_t block)
 {
@@ -198,6 +223,66 @@ bool close_file(FileHandle handle)
 }
 #endif
 
+#ifdef _WIN32
+bool read_audio_block(FileHandle handle, unsigned char* buffer)
+{
+  DWORD bytes_read = 0;
+  if(!ReadFile(handle, buffer, static_cast<DWORD>(audio_block_size), &bytes_read, nullptr))
+  {
+    return false;
+  }
+  if(bytes_read != audio_block_size)
+  {
+    return false;
+  }
+  return true;
+}
+#else
+bool read_audio_block(FileHandle handle, unsigned char* buffer)
+{
+  ssize_t bytes_read;
+  do { bytes_read = ::read(handle, buffer, audio_block_size); } while(bytes_read == -1 && errno == EINTR);
+  if(bytes_read == -1 || static_cast<std::size_t>(bytes_read) != audio_block_size)
+  {
+    return false;
+  }
+  return true;
+}
+#endif
+
+bool run_audio_latency_test(FileHandle handle, AudioLatencyStats& stats)
+{
+  std::vector<unsigned char> buffer_storage(audio_block_size + alignment);
+  unsigned char* const buffer = aligned_buffer(buffer_storage);
+
+  stats.total_reads = 0;
+  stats.failed_reads = 0;
+  stats.max_latency_us = 0;
+  stats.latencies_us.clear();
+
+  if(!rewind_file(handle)) return false;
+
+  for(std::size_t iteration = 0; iteration < audio_iterations; ++iteration)
+  {
+    if(!rewind_file(handle)) return false;
+
+    while(true)
+    {
+      const auto start = std::chrono::high_resolution_clock::now();
+      const bool success = read_audio_block(handle, buffer);
+      const auto end = std::chrono::high_resolution_clock::now();
+
+      if(!success) break;
+
+      const auto latency_us = std::chrono::duration_cast<std::chrono::microseconds>(
+        end - start).count();
+      stats.record(latency_us);
+    }
+  }
+
+  return stats.total_reads > 0;
+}
+
 } // namespace
 
 int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* display_path,
@@ -325,6 +410,19 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* di
     if(ok) report_progress("Read and verified: ", block + 1);
   }
   if(ok && json) json->verification_passed = true;
+
+  AudioLatencyStats audio_stats;
+  if(ok)
+  {
+    if(!json) std::cout << "Testing audio block-read latency (4KB blocks, 4 iterations)...\n" << std::flush;
+    if(!run_audio_latency_test(handle, audio_stats))
+    {
+      std::fprintf(stderr, "Error: Audio latency test failed.\n");
+      jsonError(json, "audio_test_failed", "Audio latency test failed; see standard error.");
+      ok = false;
+    }
+  }
+
   if(!close_file(handle))
   {
     if(ok) jsonError(json, "test_file_close_failed", "Closing the test file failed; see standard error.");
@@ -368,6 +466,17 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* di
         << ",\"write_mib_per_second\":" << std::setprecision(17) << mib / write_seconds
         << ",\"read_mib_per_second\":" << mib / read_seconds
         << ",\"verification_passed\":true,\"temporary_file_removed\":true";
+    if(audio_stats.total_reads > 0)
+    {
+      out << ",\"audio_latency_test\":{\"total_reads\":" << audio_stats.total_reads
+          << ",\"min_latency_us\":" << (audio_stats.latencies_us.empty() ? 0 : *std::min_element(audio_stats.latencies_us.begin(), audio_stats.latencies_us.end()))
+          << ",\"p50_latency_us\":" << audio_stats.percentile(50)
+          << ",\"p95_latency_us\":" << audio_stats.percentile(95)
+          << ",\"p99_latency_us\":" << audio_stats.percentile(99)
+          << ",\"max_latency_us\":" << audio_stats.max_latency_us
+          << ",\"max_acceptable_us\":" << (audio_block_limit_ms * 1000)
+          << ",\"suitable_for_audio\":" << (audio_stats.max_latency_us <= audio_block_limit_ms * 1000 ? "true" : "false") << "}";
+    }
     jsonWarnings(out, json->warnings);
     out << "}\n";
     std::cout << out.str();
@@ -377,5 +486,29 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes, const char* di
             << "Write speed (including flush): " << mib / write_seconds << " MiB/s\n"
             << "Read speed (excluding verification): " << mib / read_seconds << " MiB/s\n"
             << "Data verification passed. Test file removed.\n";
+  if(audio_stats.total_reads > 0)
+  {
+    std::cout << std::scientific << std::setprecision(1) 
+              << "\nAudio block-read latency (4KB blocks, " << audio_iterations << " iterations):\n"
+              << "  Minimum: " << audio_stats.percentile(0) << " µs\n"
+              << "  P50: " << audio_stats.percentile(50) << " µs\n"
+              << "  P95: " << audio_stats.percentile(95) << " µs\n"
+              << "  P99: " << audio_stats.percentile(99) << " µs\n"
+              << "  Maximum: " << audio_stats.max_latency_us << " µs\n"
+              << "  Limit: " << (audio_block_limit_ms * 1000) << " µs (23 ms for glitch-free playback)\n"
+              << "  Verdict: ";
+    if(audio_stats.max_latency_us <= audio_block_limit_ms * 1000)
+    {
+      std::cout << "✓ PASS - Card is suitable for polyphonic audio playback\n";
+    }
+    else if(audio_stats.max_latency_us <= audio_block_limit_ms * 1000 * 1.5)
+    {
+      std::cout << "⚠ CAUTION - Card approaching glitch threshold (" << audio_stats.max_latency_us / 1000.0 << " ms max)\n";
+    }
+    else
+    {
+      std::cout << "✗ FAIL - Card will cause audio glitches (" << audio_stats.max_latency_us / 1000.0 << " ms max > 23 ms limit)\n";
+    }
+  }
   return 0;
 }

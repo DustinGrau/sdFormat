@@ -32,7 +32,7 @@ bool querySdDisk(HANDLE disk, DWORD& number, std::optional<std::uint64_t>& size,
     return false;
   }
   const auto* descriptor = reinterpret_cast<const STORAGE_DEVICE_DESCRIPTOR*>(buffer);
-  is_sd = descriptor->BusType == BusTypeSd;
+  is_sd = descriptor->BusType == BusTypeSd || descriptor->BusType == BusTypeUsb;
   if(!is_sd)
     return true;
 
