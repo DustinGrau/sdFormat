@@ -15,4 +15,4 @@ struct SdCard
 };
 
 int findSdCards(std::vector<SdCard>& cards);
-int printSdCards();
+int printSdCards(const char* executable);

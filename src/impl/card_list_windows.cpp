@@ -2,7 +2,6 @@
 
 #include <windows.h>
 #include <initguid.h>
-#include <ntddstor.h>
 #include <setupapi.h>
 #include <winioctl.h>
 

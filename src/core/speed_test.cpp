@@ -212,6 +212,13 @@ int runSpeedTest(const char* directory, std::uint64_t size_bytes)
   {
     std::fprintf(stderr, "Error: Test target is not an accessible directory: %s%s%s\n",
                  directory, error ? ": " : "", error ? error.message().c_str() : "");
+    std::fputs("Use a writable mounted card folder for --test, not a device.\n"
+#ifdef _WIN32
+               "From the program's folder, run .\\sdFormat.exe --list to find card folders.\n",
+#else
+               "From the program's folder, run ./sdFormat --list to find card folders.\n",
+#endif
+               stderr);
     return 1;
   }
 

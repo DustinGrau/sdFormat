@@ -52,7 +52,7 @@ On macOS/Linux, if the executable lacks permission to run, use `chmod +x ./sdFor
 
 ### Find your card
 
-Run `./sdFormat --list` on macOS/Linux or `.\sdFormat.exe --list` in Windows PowerShell. This read-only command lists identified SD cards with their whole-device paths, sizes, and detected mounted volumes. It does not open cards for writing or format them.
+Run `./sdFormat --list` on macOS/Linux or `.\sdFormat.exe --list` in Windows PowerShell. This read-only command lists identified SD cards with their device paths, sizes, and detected mounted card folders. It also shows commands for inspecting each card and testing each mounted folder. Use the card device for whole-card `--info` or formatting, and a mounted card folder for `--test`. Listing does not open cards for writing or format them.
 
 The list includes only devices the operating system identifies as SD cards. Some readers present cards as generic USB storage, so a card may not appear. An empty list does not prove that no card is connected. Mounted paths may also be unavailable, depending on the operating system and permissions.
 

@@ -14,9 +14,11 @@ function(check_help expected_result)
      NOT output MATCHES "--list" OR
      NOT output MATCHES "--info" OR
      NOT output MATCHES "--test" OR
-     NOT output MATCHES "whole card's raw device" OR
+     NOT output MATCHES "Start with --list" OR
+     NOT output MATCHES "DEVICE identifies the entire card" OR
      NOT output MATCHES "mounted directory on macOS" OR
      NOT output MATCHES "writable folder on the mounted card" OR
+     NOT output MATCHES "do not use the card device for --test" OR
      NOT output MATCHES "diskutil list" OR
      NOT output MATCHES "Get-Disk" OR
      output MATCHES "--erase")
@@ -64,6 +66,18 @@ foreach(options "--test;--info" "--test;--label=" "--test;--force-fat32")
     message(FATAL_ERROR "Conflicting options were not rejected: ${options}\n${output}\n${error}")
   endif()
 endforeach()
+
+execute_process(
+  COMMAND "${PROGRAM}" --test "${PROGRAM}"
+  RESULT_VARIABLE result
+  OUTPUT_VARIABLE output
+  ERROR_VARIABLE error
+)
+if(NOT result STREQUAL "1" OR
+   NOT error MATCHES "mounted card folder for --test" OR
+   NOT error MATCHES "--list to find card folders")
+  message(FATAL_ERROR "Invalid test target did not provide guidance:\n${output}\n${error}")
+endif()
 
 execute_process(
   COMMAND "${PROGRAM}" --test "${CMAKE_CURRENT_BINARY_DIR}"

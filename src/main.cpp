@@ -23,9 +23,19 @@ static void print_help()
        "  sdFormat [OPTIONS...] DEVICE   Format the whole card.\n"
        "  sdFormat --info PATH           Inspect a device or disk image.\n"
        "  sdFormat --test DIRECTORY      Test a mounted filesystem.\n\n"
+       "Start with --list to find your card and see commands for it.\n"
+#ifdef _WIN32
+       "From the folder containing sdFormat, run: .\\sdFormat.exe --list\n"
+#else
+       "From the folder containing sdFormat, run: ./sdFormat --list\n"
+#endif
+       "For --info or formatting, use the listed card device.\n"
+       "For --test, use the listed mounted card folder, not the card device.\n"
+       "The speed test writes and verifies a 256 MiB temporary file, then removes it.\n"
+       "An interrupted test or cleanup failure may leave the file behind.\n\n"
        "WARNING: Formatting destroys existing data on the selected device.\n"
        "Formatting does not securely erase data. Back up your data first.\n\n"
-       "DEVICE is the whole card's raw device, not a mounted folder or partition:\n"
+       "DEVICE identifies the entire card, not a mounted folder or partition:\n"
        "  Linux: /dev/sdX or /dev/mmcblkN  (identify with lsblk)\n"
        "  macOS: /dev/diskN                (identify with diskutil list)\n"
        "  Windows: \\\\.\\PhysicalDriveN       (identify with Get-Disk)\n"
@@ -36,7 +46,8 @@ static void print_help()
        "Device access may require administrator/root access. On Windows,\n"
        "disk image paths must be absolute.\n"
        "For --test, DIRECTORY is a writable folder on the mounted card, such as\n"
-       "/Volumes/SDCARD, /media/USER/SDCARD, or E:\\ on Windows.\n\n"
+       "/Volumes/SDCARD, /media/USER/SDCARD, or E:\\ on Windows. Run --list\n"
+       "to find mounted card folders; do not use the card device for --test.\n\n"
        "Options:\n"
        "      --list               List SD cards without modifying them.\n"
        "      --info               Inspect a device without modifying it.\n"
@@ -167,7 +178,7 @@ int main(int argc, char* const argv[])
   {
     setVerboseMode(flags.verbose);
     if(list_mode)
-      return printSdCards();
+      return printSdCards(argv[0]);
     if(info_mode)
       return printDeviceInfo(device);
     if(test_mode)
