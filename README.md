@@ -22,7 +22,7 @@ The code currently uses a capacity-based alignment table, not a measurement of t
 | [`src/platform/`](src/platform/) | Proposed platform interfaces; not yet connected to the formatter |
 | [`tests/`](tests/) | Initial CTest smoke test |
 | [`legacy/`](legacy/) | Original Linux and Windows versions, retained for reference |
-| [`UPGRADE.md`](UPGRADE.md) | Modernization proposal and future phases |
+| [`REMAINING.md`](REMAINING.md) | Remaining development and validation work |
 
 The unified command-line program does not include the legacy Windows GUI. A separate, source-only GUI preview is available; legacy sources are not automatically synchronized with the shared core.
 
@@ -38,6 +38,8 @@ python3 -m venv .venv
 ```
 
 On macOS/Linux, start the preview with `.venv/bin/python gui/sdformat_gui.py --cli ./build/sdFormat`. On Windows, use `py -3 -m venv .venv` to create the environment, then use `.venv\Scripts\python.exe` instead of `.venv/bin/python` and pass the path to `sdFormat.exe` with `--cli`. The GUI runs the CLI directly without a shell.
+
+Warnings and errors appear in the GUI log. When no cards are found, it notes that some readers do not identify their media as SD. For remaining GUI work, see [REMAINING.md](REMAINING.md).
 
 ## Building
 
