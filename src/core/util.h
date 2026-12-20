@@ -42,30 +42,56 @@ constexpr static inline T roundUp(const T val, const T2 multiple) noexcept
 
 namespace detail
 {
-// Count leading zeros using compiler builtins
+// Count leading zeros - constexpr version using compiler builtins for compile-time
 template <typename T, std::enable_if_t<std::is_unsigned_v<T>, int> = 0>
 constexpr static inline unsigned countLeadingZerosImpl(const T val) noexcept
 {
 	if(val == 0) return BITWIDTHOF(T);
+	
+#ifdef _MSC_VER
+	// MSVC: Can't use intrinsics in constexpr, so use bitwise fallback
+	unsigned shift = BITWIDTHOF(T);
+	T mask = T{1} << (BITWIDTHOF(T) - 1);
+	while(shift > 0 && !(val & mask)) {
+		mask >>= 1;
+		--shift;
+	}
+	return BITWIDTHOF(T) - shift;
+#else
+	// GCC/Clang: Compiler builtins are constexpr-capable
 	if constexpr(sizeof(T) == sizeof(unsigned long long))
 		return static_cast<unsigned>(__builtin_clzll(val));
 	else if constexpr(sizeof(T) == sizeof(unsigned long))
 		return static_cast<unsigned>(__builtin_clzl(val));
 	else
 		return static_cast<unsigned>(__builtin_clz(val)) - (BITWIDTHOF(unsigned) - BITWIDTHOF(T));
+#endif
 }
 
-// Count trailing zeros using compiler builtins
+// Count trailing zeros - constexpr version using compiler builtins for compile-time
 template <typename T, std::enable_if_t<std::is_unsigned_v<T>, int> = 0>
 constexpr static inline unsigned countTrailingZerosImpl(const T val) noexcept
 {
 	if(val == 0) return BITWIDTHOF(T);
+	
+#ifdef _MSC_VER
+	// MSVC: Can't use intrinsics in constexpr, so use bitwise fallback
+	unsigned shift = 0;
+	T mask = 1;
+	while(shift < BITWIDTHOF(T) && !(val & mask)) {
+		mask <<= 1;
+		++shift;
+	}
+	return shift;
+#else
+	// GCC/Clang: Compiler builtins are constexpr-capable
 	if constexpr(sizeof(T) == sizeof(unsigned long long))
 		return static_cast<unsigned>(__builtin_ctzll(val));
 	else if constexpr(sizeof(T) == sizeof(unsigned long))
 		return static_cast<unsigned>(__builtin_ctzl(val));
 	else
 		return static_cast<unsigned>(__builtin_ctz(val));
+#endif
 }
 }
 

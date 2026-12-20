@@ -10,15 +10,32 @@
 namespace util::endian
 {
 
-consteval bool cpuBe(void)
-{
-	return __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__;
-}
+// Portable endianness detection
+#if defined(__BYTE_ORDER__) && defined(__ORDER_LITTLE_ENDIAN__) && defined(__ORDER_BIG_ENDIAN__)
+	// GCC/Clang: use standard macros
+	consteval bool cpuBe(void)
+	{
+		return __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__;
+	}
 
-consteval bool cpuLe(void)
-{
-	return __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__;
-}
+	consteval bool cpuLe(void)
+	{
+		return __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__;
+	}
+#elif defined(_MSC_VER) || defined(_LITTLE_ENDIAN)
+	// MSVC and most modern systems: little-endian (x86/x64/ARM)
+	consteval bool cpuBe(void)
+	{
+		return false;
+	}
+
+	consteval bool cpuLe(void)
+	{
+		return true;
+	}
+#else
+	#error "Unable to determine system endianness"
+#endif
 
 template <typename T, std::enable_if_t<std::is_integral_v<T>, int> = 0>
 constexpr static inline T bswap(const T val) noexcept
