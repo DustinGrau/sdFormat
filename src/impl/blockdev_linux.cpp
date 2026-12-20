@@ -213,24 +213,32 @@ int BlockDev::write(const void *buf, const u64 sector, const u64 count) noexcept
 	return res;
 }
 
-// TODO: Should we return any error that is not EINTR?
-void BlockDev::close(void) noexcept
+int BlockDev::close(void) noexcept
 {
 	const int fd = m_fd;
+	if(fd == -1) return 0;
+	int res = 0;
 	if(m_dirty)
 	{
-		// Flush all writes to the device.
-		fsync(fd);
-
-		// Force partition rescanning so the kernel can see the changes.
-		ioctl(fd, BLKRRPART);
+		if(fsync(fd) == -1)
+		{
+			res = errno;
+			perror("Failed to flush path");
+		}
+		if(ioctl(fd, BLKRRPART) == -1)
+			perror("Warning: Failed to refresh partitions");
 	}
 
-	// Close the file descriptor.
-	while(::close(fd) == -1 && errno == EINTR);
+	if(::close(fd) == -1)
+	{
+		const int closeRes = errno;
+		perror("Failed to close path");
+		if(res == 0) res = closeRes;
+	}
 
 	m_dirty = false;
 	m_fd = -1;
 	m_sectors = 0;
 	m_deviceSectorSize = m_sectorSize;
+	return res;
 }

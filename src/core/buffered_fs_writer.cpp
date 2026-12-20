@@ -113,7 +113,8 @@ int BufferedFsWriter::close(void) noexcept
 	if(wrCount > 0)
 		res = BlockDev::write(m_buf.get(), wrSector, wrCount);
 
-	BlockDev::close();
+	const int closeRes = BlockDev::close();
+	if(res == 0) res = closeRes;
 	m_pos = 0;
 
 	return res;

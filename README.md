@@ -24,7 +24,20 @@ The code currently uses a capacity-based alignment table, not a measurement of t
 | [`legacy/`](legacy/) | Original Linux and Windows versions, retained for reference |
 | [`UPGRADE.md`](UPGRADE.md) | Modernization proposal and future phases |
 
-The unified command-line program does not currently include the legacy Windows GUI. Legacy sources are not automatically synchronized with the shared core.
+The unified command-line program does not include the legacy Windows GUI. A separate, source-only GUI preview is available; legacy sources are not automatically synchronized with the shared core.
+
+## GUI preview
+
+The preview lists cards, displays information, and tests speed using the CLI. It runs without elevation: operations requiring administrator access will fail with a visible error. Formatting, automatic unmounting, and standalone packaging are not yet available.
+
+Python 3.10 or later is required. From the repository root, create a virtual environment and install the pinned GUI dependency:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r gui/requirements.txt
+```
+
+On macOS/Linux, start the preview with `.venv/bin/python gui/sdformat_gui.py --cli ./build/sdFormat`. On Windows, use `py -3 -m venv .venv` to create the environment, then use `.venv\Scripts\python.exe` instead of `.venv/bin/python` and pass the path to `sdFormat.exe` with `--cli`. The GUI runs the CLI directly without a shell.
 
 ## Building
 
@@ -71,7 +84,7 @@ Card paths can change after reconnecting. Check `--list` and back up your data b
 
 The unified CLI does not offer a separate erase or secure-wipe option.
 
-Use `--json` with `--list`, `--info PATH`, or `--test PATH` for one versioned JSON result on standard output. Errors use a nonzero exit code and may include additional diagnostics on standard error. Formatting does not support JSON. See [GUI.md](GUI.md) for the result fields.
+Use `--json` with `--list`, `--info PATH`, or `--test PATH` for one versioned JSON result on standard output. Errors use a nonzero exit code and may include additional diagnostics on standard error. Formatting does not support JSON.
 
 ### Read-only device inspection
 

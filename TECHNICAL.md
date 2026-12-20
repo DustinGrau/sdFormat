@@ -23,7 +23,7 @@ The public overview does not establish the exact alignment table or prove this p
 2. [`format.cpp`](src/core/format.cpp) opens the specified device through `BufferedFsWriter`, drops privileges where implemented, and obtains the reported capacity. It rejects capacities below 64 KiB; a valid lower capacity override can limit the layout.
 3. The formatter chooses a filesystem, cluster size, alignment, and geometry using its capacity table. It calculates layout parameters and checks some FAT/exFAT size and cluster constraints.
 4. It validates an optional label, writes a single MBR partition, and initializes filesystem metadata.
-5. [`BufferedFsWriter`](src/core/buffered_fs_writer.h) buffers sequential writes and zero-fills gaps; its close operation writes remaining buffered data and closes the backend. It is an overwriting writer, not a read-modify-write interface.
+5. [`BufferedFsWriter`](src/core/buffered_fs_writer.h) buffers sequential writes and zero-fills gaps; its close operation writes remaining buffered data and propagates backend flush and close errors. It is an overwriting writer, not a read-modify-write interface.
 
 Formatting destroys existing data by replacing metadata; it does not securely erase every data sector, and the unified CLI has no separate erase or secure-wipe option. A successful format is not evidence that previous data is unrecoverable. The code also does not verify the formatted filesystem by mounting or reading it back.
 

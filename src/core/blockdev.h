@@ -101,7 +101,9 @@ public:
 	int write(const void *buf, const u64 sector, const u64 count) noexcept;
 
 	/**
-	 * @brief      Closes the block device.
+	 * @brief      Flushes and closes the block device.
+	 *
+	 * @return     Returns 0 on success or an operating-system error code.
 	 */
-	void close(void) noexcept;
+	int close(void) noexcept;
 };

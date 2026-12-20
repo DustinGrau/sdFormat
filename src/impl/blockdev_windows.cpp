@@ -2,6 +2,7 @@
 
 #include "types.h"
 #include "blockdev.h"
+#include <cstdio>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -97,17 +98,27 @@ int BlockDev::write(const void* buf, u64 sector, u64 count) noexcept
   return bytes == size ? 0 : ERROR_WRITE_FAULT;
 }
 
-void BlockDev::close() noexcept
+int BlockDev::close() noexcept
 {
+  int result = 0;
   if(m_handle != INVALID_HANDLE_VALUE)
   {
-    if(m_dirty)
-      FlushFileBuffers(m_handle);
-    CloseHandle(m_handle);
+    if(m_dirty && !FlushFileBuffers(m_handle))
+    {
+      result = static_cast<int>(GetLastError());
+      std::fprintf(stderr, "Failed to flush path (Windows error %d).\n", result);
+    }
+    if(!CloseHandle(m_handle))
+    {
+      const int error = static_cast<int>(GetLastError());
+      std::fprintf(stderr, "Failed to close path (Windows error %d).\n", error);
+      if(result == 0) result = error;
+    }
     m_handle = INVALID_HANDLE_VALUE;
   }
   m_dirty = false;
   m_sectors = 0;
   m_deviceSectorSize = m_sectorSize;
+  return result;
 }
 #endif

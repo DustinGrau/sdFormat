@@ -95,16 +95,25 @@ int BlockDev::write(const void* buf, u64 sector, u64 count) noexcept
   return 0;
 }
 
-void BlockDev::close() noexcept
+int BlockDev::close() noexcept
 {
   if(m_fd == -1)
-    return;
-  if(m_dirty)
-    fsync(m_fd);
-  while(::close(m_fd) == -1 && errno == EINTR)
-  {}
+    return 0;
+  int result = 0;
+  if(m_dirty && fsync(m_fd) == -1)
+  {
+    result = errno;
+    std::perror("Failed to flush path");
+  }
+  if(::close(m_fd) == -1)
+  {
+    const int error = errno;
+    std::perror("Failed to close path");
+    if(result == 0) result = error;
+  }
   m_dirty = false;
   m_fd = -1;
   m_sectors = 0;
   m_deviceSectorSize = m_sectorSize;
+  return result;
 }

@@ -1,2 +1,4 @@
 legacy/
 /build/
+/.venv/
+__pycache__/
