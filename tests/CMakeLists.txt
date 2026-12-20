@@ -7,6 +7,16 @@ add_test(
   COMMAND ${CMAKE_COMMAND} "-DPROGRAM=$<TARGET_FILE:sdFormat>" -P "${CMAKE_CURRENT_SOURCE_DIR}/test_cli.cmake"
 )
 
+add_executable(test_card_list test_card_list.cpp ../src/core/card_list.cpp)
+target_include_directories(test_card_list PRIVATE ../src/core)
+add_test(NAME sdFormatCardListTest COMMAND test_card_list)
+
+if(SDFORMAT_PLATFORM STREQUAL "linux")
+  add_executable(test_card_list_linux test_card_list_linux.cpp ../src/impl/card_list_linux.cpp)
+  target_include_directories(test_card_list_linux PRIVATE ../src/core ../src/impl)
+  add_test(NAME sdFormatLinuxCardListTest COMMAND test_card_list_linux)
+endif()
+
 add_executable(test_device_info
   test_device_info.cpp
   ../src/core/device_info.cpp

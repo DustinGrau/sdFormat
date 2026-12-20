@@ -45,13 +45,18 @@ On macOS/Linux, if the executable lacks permission to run, use `chmod +x ./sdFor
 
 | Action | Path to supply |
 | --- | --- |
+| `--list` | No path needed. Lists devices positively identified as SD cards. |
 | Format | The **whole card's raw device**, not its mounted folder or a partition. This destroys existing data. |
 | `--info` | A raw device or disk image; on macOS, a mounted volume directory is also accepted. This does not write to the target. |
 | `--test` | A writable directory on the **mounted** card. The test writes and removes a temporary file. |
 
 ### Find your card
 
-Use the system's device listing to identify your card by its size and mount point. **The examples use placeholders, not actual device names. Device numbers and letters can change.** Verify the whole card carefully; choosing a different disk for formatting can destroy its data.
+Run `./sdFormat --list` on macOS/Linux or `.\sdFormat.exe --list` in Windows PowerShell. This read-only command lists identified SD cards with their whole-device paths, sizes, and detected mounted volumes. It does not open cards for writing or format them.
+
+The list includes only devices the operating system identifies as SD cards. Some readers present cards as generic USB storage, so a card may not appear. An empty list does not prove that no card is connected. Mounted paths may also be unavailable, depending on the operating system and permissions.
+
+Alternatively, use the system's device listing to identify your card by its size and mount point. **The examples use placeholders, not actual device names. Device numbers and letters can change.** Verify the whole card carefully; choosing a different disk for formatting can destroy its data.
 
 | OS | Find devices | Example whole-card raw device | Example mounted directory |
 | --- | --- | --- | --- |
@@ -89,6 +94,7 @@ sudo ./sdFormat --info /dev/sdX
 
 | Option | Meaning |
 | --- | --- |
+| `--list` | List SD cards identified by the operating system |
 | `-l`, `--label` | Set a volume label, subject to filesystem-specific validation |
 | `-f`, `--force-fat32` | Select FAT32 instead of exFAT for larger cards |
 | `-c`, `--capacity` | Use a smaller capacity in 512-byte sectors when within the accepted range |
@@ -102,7 +108,7 @@ The unified CLI does not offer a separate erase or secure-wipe option.
 
 Use `sdFormat --info PATH` to report the device's capacity, logical sector size, detected MBR/GPT partition table, partition extents, and recognizable filesystem signatures such as FAT, exFAT, NTFS, or ext-family. On Windows, disk image paths must be absolute. This is a read-only inspection; filesystem identification is signature-based and may be reported as unrecognized. It cannot reliably identify which program created the filesystem, measure transfer speed, or determine filesystem health.
 
-On macOS, a mounted volume path also works, for example `./sdFormat --info /Volumes/SDCARD`. This inspects that volume, not the whole card's partition table. Access to the underlying device may require `sudo`; use the whole-disk device path to inspect the card's partitions.
+On macOS, a mounted volume path also works, for example `./sdFormat --info /Volumes/SDCARD`. The program uses the corresponding raw device for read-only inspection, which can avoid a "Resource busy" error on a mounted block device. This inspects that volume, not the whole card's partition table. Access to the underlying device may require `sudo`; use the whole-disk device path to inspect the card's partitions.
 
 ### Speed test
 
@@ -119,7 +125,7 @@ cd build
 ctest -C Release --output-on-failure
 ```
 
-The current tests cover a type-size smoke check, CLI help and option handling, read-only inspection of a synthetic MBR/FAT16 image, and a small speed-test file. They do not validate formatted filesystems, platform safety, or hardware compatibility. The [GitHub Actions workflow](.github/workflows/build.yml) runs builds and these tests on Linux, Windows, and macOS for pushes to `main` or `develop` and pull requests targeting `main`. Passing CI would not establish that formatting is safe or SD-compliant.
+The current tests cover a type-size smoke check, CLI help and option handling, SD listing output and Linux discovery fixtures, read-only inspection of a synthetic MBR/FAT16 image, and a small speed-test file. They do not validate formatted filesystems, platform safety, or hardware compatibility. The [GitHub Actions workflow](.github/workflows/build.yml) runs builds and these tests on Linux, Windows, and macOS for pushes to `main` or `develop` and pull requests targeting `main`. Passing CI would not establish that formatting is safe or SD-compliant.
 
 ### Downloading test binaries
 

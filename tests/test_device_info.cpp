@@ -13,6 +13,7 @@
 #ifdef __APPLE__
 #include <cerrno>
 #include <sys/mount.h>
+#include <sys/stat.h>
 #endif
 
 static void write_u16(std::vector<unsigned char>& image, std::size_t offset,
@@ -75,11 +76,32 @@ int main()
     return 1;
   }
   const int resolve_result = resolveMacInfoTarget(dir.string().c_str(), target);
+  std::string expected_target = volume_info.f_mntfromname;
+  if(expected_target.rfind("/dev/disk", 0) == 0)
+  {
+    struct stat device_info{};
+    if(::stat(expected_target.c_str(), &device_info) != 0)
+    {
+      std::perror("Could not inspect test directory device");
+      return 1;
+    }
+    if(S_ISBLK(device_info.st_mode))
+      expected_target.insert(5, "r");
+  }
   if((std::strncmp(volume_info.f_mntfromname, "/dev/", 5) == 0 &&
-      (resolve_result != 0 || target != volume_info.f_mntfromname)) ||
+      (resolve_result != 0 || target != expected_target)) ||
      (std::strncmp(volume_info.f_mntfromname, "/dev/", 5) != 0 && resolve_result != ENOTSUP))
   {
     std::cerr << "Mounted directory did not resolve to its device source.\n";
+    return 1;
+  }
+  if(std::strncmp(volume_info.f_mntfromname, "/dev/", 5) == 0 &&
+     (resolveMacInfoTarget(volume_info.f_mntfromname, target) != 0 ||
+      target != expected_target ||
+      resolveMacInfoTarget(expected_target.c_str(), target) != 0 ||
+      target != expected_target))
+  {
+    std::cerr << "Device paths did not resolve to the expected inspection target.\n";
     return 1;
   }
 #endif

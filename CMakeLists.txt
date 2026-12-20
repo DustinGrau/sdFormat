@@ -19,6 +19,7 @@ message(STATUS "Building sdFormat for ${SDFORMAT_PLATFORM}")
 
 set(CORE_SOURCES
   src/core/buffered_fs_writer.cpp
+  src/core/card_list.cpp
   src/core/device_info.cpp
   src/core/exfat.cpp
   src/core/fat.cpp
@@ -30,11 +31,11 @@ set(CORE_SOURCES
 )
 
 if(SDFORMAT_PLATFORM STREQUAL "linux")
-  list(APPEND PLATFORM_SOURCES src/impl/blockdev_linux.cpp src/impl/privileges_linux.cpp)
+  list(APPEND PLATFORM_SOURCES src/impl/blockdev_linux.cpp src/impl/card_list_linux.cpp src/impl/privileges_linux.cpp)
 elseif(SDFORMAT_PLATFORM STREQUAL "windows")
-  list(APPEND PLATFORM_SOURCES src/impl/blockdev_windows.cpp src/impl/privileges_windows.cpp)
+  list(APPEND PLATFORM_SOURCES src/impl/blockdev_windows.cpp src/impl/card_list_windows.cpp src/impl/privileges_windows.cpp)
 elseif(SDFORMAT_PLATFORM STREQUAL "macos")
-  list(APPEND PLATFORM_SOURCES src/impl/blockdev_macos.cpp src/impl/privileges_macos.cpp)
+  list(APPEND PLATFORM_SOURCES src/impl/blockdev_macos.cpp src/impl/card_list_macos.cpp src/impl/privileges_macos.cpp)
 endif()
 
 add_executable(sdFormat
@@ -49,6 +50,7 @@ if(SDFORMAT_PLATFORM STREQUAL "linux")
   target_compile_definitions(sdFormat PRIVATE SDFORMAT_LINUX=1)
 elseif(SDFORMAT_PLATFORM STREQUAL "windows")
   target_compile_definitions(sdFormat PRIVATE SDFORMAT_WINDOWS=1)
+  target_link_libraries(sdFormat PRIVATE setupapi)
   if(MSVC)
     target_compile_options(sdFormat PRIVATE /W4)
   else()
@@ -56,7 +58,7 @@ elseif(SDFORMAT_PLATFORM STREQUAL "windows")
   endif()
 elseif(SDFORMAT_PLATFORM STREQUAL "macos")
   target_compile_definitions(sdFormat PRIVATE SDFORMAT_MACOS=1)
-  target_link_libraries(sdFormat PRIVATE "-framework IOKit" "-framework CoreFoundation")
+  target_link_libraries(sdFormat PRIVATE "-framework IOKit" "-framework CoreFoundation" "-framework DiskArbitration")
 endif()
 
 include(CTest)

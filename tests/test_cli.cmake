@@ -11,6 +11,7 @@ function(check_help expected_result)
   if(NOT output MATCHES "Usage:" OR
      NOT output MATCHES "Formatting destroys existing data" OR
      NOT output MATCHES "does not securely erase data" OR
+     NOT output MATCHES "--list" OR
      NOT output MATCHES "--info" OR
      NOT output MATCHES "--test" OR
      NOT output MATCHES "whole card's raw device" OR
@@ -27,6 +28,30 @@ check_help(1)
 check_help(0 --help)
 check_help(1 --info)
 check_help(1 --test)
+
+execute_process(
+  COMMAND "${PROGRAM}" --list
+  RESULT_VARIABLE result
+  OUTPUT_VARIABLE output
+  ERROR_VARIABLE error
+)
+if(NOT result STREQUAL "0" OR
+   NOT output MATCHES "(Identified SD cards|No SD cards positively identified)" OR
+   NOT output MATCHES "may not appear")
+  message(FATAL_ERROR "Unable to list SD cards:\n${output}\n${error}")
+endif()
+
+foreach(options "--list;--info" "--list;--test" "--list;--force-fat32" "--list;not-a-device")
+  execute_process(
+    COMMAND "${PROGRAM}" ${options}
+    RESULT_VARIABLE result
+    OUTPUT_VARIABLE output
+    ERROR_VARIABLE error
+  )
+  if(NOT result STREQUAL "1" OR NOT error MATCHES "--list cannot be combined")
+    message(FATAL_ERROR "Conflicting list options were not rejected: ${options}\n${output}\n${error}")
+  endif()
+endforeach()
 
 foreach(options "--test;--info" "--test;--label=" "--test;--force-fat32")
   execute_process(

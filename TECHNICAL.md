@@ -29,9 +29,11 @@ Formatting destroys existing data by replacing metadata; it does not securely er
 
 ## Read-only device inspection
 
+`sdFormat --list` enumerates devices without writing to them. Linux checks the kernel's MMC device type for `SD`, macOS checks the Disk Arbitration protocol and removable-media properties, and Windows checks the storage device bus type for SD. This intentionally excludes devices not positively identified as SD, including some USB card readers; mounted-volume paths are best-effort.
+
 `sdFormat --info DEVICE` opens the target read-only and reports its capacity, logical sector size, detected MBR or GPT partition entries, and filesystem signatures at partition starts. It recognizes common FAT, exFAT, NTFS, and ext-family signatures. For FAT and exFAT it also reports sector or cluster sizing when available. It can inspect a raw filesystem image file on platforms whose read-only backend supports regular files.
 
-On macOS, a directory passed to `--info` is resolved through `statfs` to its mounted `/dev/` volume before opening it read-only. This inspects the mounted volume itself; reporting the whole card's partition table requires its whole-disk device path. Non-device-backed mounts are rejected, and raw-device access may require elevated privileges.
+On macOS, a directory passed to `--info` is resolved through `statfs` to its mounted `/dev/` volume. For a `/dev/disk...` block device, the inspection path is its matching `/dev/rdisk...` character device, validated by device number and opened read-only. This inspects the mounted volume itself; reporting the whole card's partition table requires its whole-disk device path. Non-device-backed mounts are rejected, and raw-device access may require elevated privileges.
 
 This is signature inspection, not filesystem validation: corrupted, unusual, encrypted, or unsupported layouts may be reported as unrecognized, and the tool does not mount filesystems, recover labels, or report health. It cannot reliably identify which program created the filesystem. GPT entries are bounded and parsed for display, but their CRCs are not verified. The mode does not write to the target and cannot be combined with formatting options.
 

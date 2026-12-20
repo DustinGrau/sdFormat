@@ -9,6 +9,7 @@
 #include <string>
 
 #include "errors.h"
+#include "card_list.h"
 #include "device_info.h"
 #include "format.h"
 #include "speed_test.h"
@@ -18,6 +19,7 @@ static void print_help()
 {
   puts("sdFormat 2.0.0\n"
        "Usage:\n"
+       "  sdFormat --list                List identified SD cards.\n"
        "  sdFormat [OPTIONS...] DEVICE   Format the whole card.\n"
        "  sdFormat --info PATH           Inspect a device or disk image.\n"
        "  sdFormat --test DIRECTORY      Test a mounted filesystem.\n\n"
@@ -36,6 +38,7 @@ static void print_help()
        "For --test, DIRECTORY is a writable folder on the mounted card, such as\n"
        "/Volumes/SDCARD, /media/USER/SDCARD, or E:\\ on Windows.\n\n"
        "Options:\n"
+       "      --list               List SD cards without modifying them.\n"
        "      --info               Inspect a device without modifying it.\n"
        "      --test               Test speed using a temporary 256 MiB file.\n"
        "  -l, --label LABEL        Volume label.\n"
@@ -56,6 +59,7 @@ int main(int argc, char* const argv[])
   const char* device = nullptr;
   bool info_mode = false;
   bool test_mode = false;
+  bool list_mode = false;
   bool formatting_option = false;
 
   for(int i = 1; i < argc; ++i)
@@ -66,7 +70,9 @@ int main(int argc, char* const argv[])
       print_help();
       return 0;
     }
-    if(std::strcmp(arg, "--info") == 0)
+    if(std::strcmp(arg, "--list") == 0)
+      list_mode = true;
+    else if(std::strcmp(arg, "--info") == 0)
       info_mode = true;
     else if(std::strcmp(arg, "--test") == 0)
       test_mode = true;
@@ -139,7 +145,13 @@ int main(int argc, char* const argv[])
     }
   }
 
-  if(device == nullptr)
+  if(list_mode && (device != nullptr || info_mode || test_mode || formatting_option))
+  {
+    std::fputs("Error: --list cannot be combined with a path or other options.\n", stderr);
+    return ERR_INVALID_ARG;
+  }
+
+  if(device == nullptr && !list_mode)
   {
     print_help();
     return ERR_INVALID_ARG;
@@ -154,6 +166,8 @@ int main(int argc, char* const argv[])
   try
   {
     setVerboseMode(flags.verbose);
+    if(list_mode)
+      return printSdCards();
     if(info_mode)
       return printDeviceInfo(device);
     if(test_mode)

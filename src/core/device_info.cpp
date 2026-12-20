@@ -252,27 +252,53 @@ int resolveMacInfoTarget(const char* path, std::string& target)
     std::perror("Unable to inspect the requested path");
     return error;
   }
-  if(!S_ISDIR(path_info.st_mode))
+  target = path;
+  if(S_ISDIR(path_info.st_mode))
   {
-    target = path;
-    return 0;
+    struct statfs volume_info{};
+    if(::statfs(path, &volume_info) == -1)
+    {
+      const int error = errno;
+      std::perror("Unable to identify the mounted volume");
+      return error;
+    }
+    if(std::strncmp(volume_info.f_mntfromname, "/dev/", 5) != 0)
+    {
+      std::fprintf(stderr, "Unable to inspect '%s': its mounted volume source '%s' is not a local device.\n",
+                   path, volume_info.f_mntfromname);
+      return ENOTSUP;
+    }
+
+    target = volume_info.f_mntfromname;
+    if(::stat(target.c_str(), &path_info) == -1)
+    {
+      const int error = errno;
+      std::fprintf(stderr, "Unable to inspect device '%s': %s\n",
+                   target.c_str(), std::strerror(error));
+      return error;
+    }
   }
 
-  struct statfs volume_info{};
-  if(::statfs(path, &volume_info) == -1)
+  if(S_ISBLK(path_info.st_mode) && target.rfind("/dev/disk", 0) == 0)
   {
-    const int error = errno;
-    std::perror("Unable to identify the mounted volume");
-    return error;
+    std::string raw_target = target;
+    raw_target.insert(5, "r");
+    struct stat raw_info{};
+    if(::stat(raw_target.c_str(), &raw_info) == -1)
+    {
+      const int error = errno;
+      std::fprintf(stderr, "Unable to inspect raw device '%s': %s\n",
+                   raw_target.c_str(), std::strerror(error));
+      return error;
+    }
+    if(!S_ISCHR(raw_info.st_mode) || raw_info.st_rdev != path_info.st_rdev)
+    {
+      std::fprintf(stderr, "Raw device '%s' does not match '%s'.\n",
+                   raw_target.c_str(), target.c_str());
+      return ENODEV;
+    }
+    target = raw_target;
   }
-  if(std::strncmp(volume_info.f_mntfromname, "/dev/", 5) != 0)
-  {
-    std::fprintf(stderr, "Unable to inspect '%s': its mounted volume source '%s' is not a local device.\n",
-                 path, volume_info.f_mntfromname);
-    return ENOTSUP;
-  }
-
-  target = volume_info.f_mntfromname;
   return 0;
 }
 #endif
@@ -307,7 +333,7 @@ int printDeviceInfo(const char* path)
   const std::uint64_t total_sectors = device.getSectors();
   const std::uint64_t total_bytes = total_sectors * io_sector_bytes;
   if(target != path)
-    std::cout << "Mounted directory: " << path << "\n";
+    std::cout << "Requested path: " << path << "\n";
   std::cout << "Device: " << target << "\n"
             << "Capacity: " << total_bytes << " bytes (" << total_sectors
             << " 512-byte sectors)\n"
