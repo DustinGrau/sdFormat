@@ -149,8 +149,8 @@ int makeFsFat(const FormatParams &params, BufferedFsWriter &dev, const std::stri
 	const u32 partSectors = static_cast<u32>(params.totSec - partStart);
 	const u32 secPerFat   = params.secPerFat;
 	bs.bytesPerSec = bytesPerSec;
-	bs.secPerClus  = secPerClus;
-	bs.rsvdSecCnt  = rsvdSecCnt;
+	bs.secPerClus  = static_cast<u8>(secPerClus);
+	bs.rsvdSecCnt  = static_cast<u16>(rsvdSecCnt);
 	bs.numFats     = 2;
 	bs.rootEntCnt  = (fatBits == 32 ? 0 : 512);
 	bs.totSec16    = (partSectors > 0xFFFF || fatBits == 32 ? 0 : static_cast<u16>(partSectors)); // Not used for FAT32.
