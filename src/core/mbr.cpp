@@ -94,7 +94,7 @@ int createMbrAndPartition(const FormatParams &params, BufferedFsWriter &dev)
 
 	// Set start LBA and number of sectors.
 	entry.startLBA = partStart;
-	entry.sectors  = (u32)partSize;
+	entry.sectors  = static_cast<u32>(partSize);
 
 	// Set boot signature.
 	mbr.bootSig = 0xAA55;

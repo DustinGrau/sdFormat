@@ -148,7 +148,7 @@ int makeFsFat(const FormatParams &params, BufferedFsWriter &dev, const std::stri
 	const u32 rsvdSecCnt  = params.rsvdSecCnt;
 	const u32 partSectors = static_cast<u32>(params.totSec - partStart);
 	const u32 secPerFat   = params.secPerFat;
-	bs.bytesPerSec = bytesPerSec;
+	bs.bytesPerSec = static_cast<u16>(bytesPerSec);
 	bs.secPerClus  = static_cast<u8>(secPerClus);
 	bs.rsvdSecCnt  = static_cast<u16>(rsvdSecCnt);
 	bs.numFats     = 2;
