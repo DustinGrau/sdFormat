@@ -23,10 +23,10 @@
 static u32 lba2chs(u64 lba, const u32 heads, const u32 secPerTrk)
 {
 	const u32 spc = heads * secPerTrk;
-	u32 c = lba / spc;
+	u32 c = static_cast<u32>(lba / spc);
 	lba %= spc;
-	u32 h = lba / secPerTrk;
-	u32 s = lba % secPerTrk + 1;
+	u32 h = static_cast<u32>(lba / secPerTrk);
+	u32 s = static_cast<u32>(lba % secPerTrk + 1);
 
 	// Return the maximum if we can't encode this.
 	if(c >= 1024 || h >= heads || s > secPerTrk)

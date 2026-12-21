@@ -154,7 +154,7 @@ size_t convertCheckExfatLabel(const char *const label, char16_t *utf16Label)
 		}
 
 		// Encode as surrogate pair.
-		const wchar_t tmp = wc - 0x10000;
+		const wchar_t tmp = static_cast<wchar_t>(wc - 0x10000);
 		*utf16Label++ = static_cast<char16_t>(0xD800u + (tmp>>10));
 		*utf16Label++ = static_cast<char16_t>(0xDC00u + (tmp & 0x3FFu));
 	}

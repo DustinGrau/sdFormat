@@ -187,7 +187,7 @@ int makeFsExFat(const FormatParams &params, BufferedFsWriter &dev, const std::u1
 	// We always include a label entry even if label size is 0. This is allowed by the exFAT spec.
 	ExfatDirEnt entries[3]{};
 	entries[0].entryType            = TYPE_VOL_LABEL;
-	entries[0].label.characterCount = label.length();
+	entries[0].label.characterCount = static_cast<u8>(label.length());
 	memcpy(entries[0].label.volumeLabel, label.c_str(), sizeof(char16_t) * label.length());
 
 	entries[1].entryType           = TYPE_BITMAP;
@@ -198,7 +198,7 @@ int makeFsExFat(const FormatParams &params, BufferedFsWriter &dev, const std::u1
 	entries[2].entryType            = TYPE_UP_CASE;
 	entries[2].upCase.tableChecksum = UP_CASE_TABLE_CHECKSUM;
 	entries[2].upCase.firstCluster  = static_cast<u32>(EXFAT_FIRST_ENT + bitmapClus);
-	entries[2].upCase.dataLength    = sizeof(g_upCaseTable);
+	entries[2].upCase.dataLength    = static_cast<u32>(sizeof(g_upCaseTable));
 
 	curOffset += secPerClus * bytesPerSec * upCaseClus;
 	res = dev.fillAndWrite(entries, curOffset, sizeof(entries));

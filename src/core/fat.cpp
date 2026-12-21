@@ -107,8 +107,8 @@ u32 makeVolId(void)
 	#pragma warning(disable: 4996)  // 'localtime': This function or variable may be unsafe
 	const struct tm *const now = localtime(&_time);
 	#pragma warning(pop)
-	const u16 lo = (u16)((now->tm_mon + 1)<<8 | now->tm_mday) + ((now->tm_sec % 60)<<8 /*| (ms / 10)*/);
-	const u16 hi = (u16)(now->tm_hour<<8 | now->tm_min) + (now->tm_year + 1900);
+	const u16 lo = (u16)((now->tm_mon + 1)<<8 | now->tm_mday) + static_cast<u16>((now->tm_sec % 60)<<8 /*| (ms / 10)*/);
+	const u16 hi = (u16)(now->tm_hour<<8 | now->tm_min) + static_cast<u16>(now->tm_year + 1900);
 	const u32 volId = (u32)hi<<16 | lo;
 
 	//printf("year: %u, month: %u, day: %u, hour: %u, minute: %u, second: %u\n",
