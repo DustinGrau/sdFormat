@@ -27,11 +27,19 @@ The public overview does not establish the exact alignment table or prove this p
 
 Formatting destroys existing data by replacing metadata; it does not securely erase every data sector, and the unified CLI has no separate erase or secure-wipe option. A successful format is not evidence that previous data is unrecoverable. The code also does not verify the formatted filesystem by mounting or reading it back.
 
-## Read-only device inspection
+## Device safety and enumeration
 
-`sdFormat --list` enumerates devices without writing to them. Linux checks the kernel's MMC device type for `SD`, macOS checks the Disk Arbitration protocol and removable-media properties, and Windows checks the storage device bus type for SD. This intentionally excludes devices not positively identified as SD, including some USB card readers; mounted-volume paths are best-effort.
+`sdFormat --list` enumerates devices without writing to them. The enumeration is restricted by design to prevent accidental targeting of fixed drives, internal SSDs, or HDDs. Each platform uses independent hardware-level guardrails:
 
-`sdFormat --info PATH` opens the target read-only and reports its capacity, logical sector size, detected MBR or GPT partition entries, and filesystem signatures at partition starts. It recognizes common FAT, exFAT, NTFS, and ext-family signatures. For FAT and exFAT it also reports sector or cluster sizing when available. It can inspect a raw filesystem image file on platforms whose read-only backend supports regular files.
+- **Linux:** Only `mmcblk*` devices are enumerated (not `sda`, `nvme0n1`, etc.), and the kernel MMC device type must report `SD`. This excludes all SATA/NVMe internal drives by name and type.
+- **macOS:** Disk Arbitration checks three conditions: the device must be a whole disk, **removable** (internal drives report non-removable), and report the protocol as "Secure Digital" (internal drives do not). All three must pass.
+- **Windows:** Only devices on `BusTypeSd` or `BusTypeUsb` buses are detected (not SATA or NVMe). Additionally, mounted volumes are only associated with detected SD cards by device number; a fixed drive has a different device number and cannot match.
+
+This enumeration intentionally excludes some USB card readers and prioritizes preventing confusion between SD cards and fixed storage. Mounted-volume paths are best-effort and require matching detected devices to their mount points; detection failure does not block operation but warns the user.
+
+The enumeration is read-only and does not write to any device. However, **the user is responsible for confirming the device before formatting**. The UI should display device names, capacities, and bus types to enable verification, and formatting should require explicit confirmation.
+
+### Read-only device inspection opens the target read-only and reports its capacity, logical sector size, detected MBR or GPT partition entries, and filesystem signatures at partition starts. It recognizes common FAT, exFAT, NTFS, and ext-family signatures. For FAT and exFAT it also reports sector or cluster sizing when available. It can inspect a raw filesystem image file on platforms whose read-only backend supports regular files.
 
 On macOS, a directory passed to `--info` is resolved through `statfs` to its mounted `/dev/` volume. For a `/dev/disk...` block device, the inspection path is its matching `/dev/rdisk...` character device, validated by device number and opened read-only. This inspects the mounted volume itself; reporting the whole card's partition table requires its whole-disk device path. Non-device-backed mounts are rejected, and raw-device access may require elevated privileges.
 
