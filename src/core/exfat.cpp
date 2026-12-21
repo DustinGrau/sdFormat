@@ -18,10 +18,10 @@ void calcFormatExFat(FormatParams &params)
 	const u64 totSec    = params.totSec;
 	params.partitionOffset   = alignment;
 	params.volumeLength      = totSec - alignment;
-	params.fatOffset         = alignment / 2;
-	params.fatLength         = alignment / 2;
+	params.fatOffset         = static_cast<u32>(alignment / 2);
+	params.fatLength         = static_cast<u32>(alignment / 2);
 	params.clusterHeapOffset = alignment;
-	params.clusterCount      = (totSec - alignment * 2) / params.secPerClus;
+	params.clusterCount      = static_cast<u32>((totSec - alignment * 2) / params.secPerClus);
 }
 
 static u32 calcExFatBootChecksum(const u8 *data, const u16 bytesPerSector)
@@ -106,8 +106,8 @@ int makeFsExFat(const FormatParams &params, BufferedFsWriter &dev, const std::u1
 	bs->volumeSerialNumber          = makeVolId();
 	bs->fileSystemRevision          = BS_FILE_SYS_REV_1_00;
 	// volumeFlags cleared to zero.
-	bs->bytesPerSectorShift         = util::countTrailingZeros(bytesPerSec);
-	bs->sectorsPerClusterShift      = util::countTrailingZeros(secPerClus);
+	bs->bytesPerSectorShift         = static_cast<u8>(util::countTrailingZeros(bytesPerSec));
+	bs->sectorsPerClusterShift      = static_cast<u8>(util::countTrailingZeros(secPerClus));
 	bs->numberOfFats                = 1;
 	bs->driveSelect                 = BS_DRIVE_SELECT;
 	// percentInUse cleared to zero.
