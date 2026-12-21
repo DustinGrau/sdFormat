@@ -39,7 +39,7 @@ static bool wchar2cp850(const wchar_t *wStr, char *dosStr)
 		const wchar_t wc = *wStr++;
 		if(wc > 0 && wc < 128)
 		{
-			*dosStr++ = wc;
+			*dosStr++ = static_cast<char>(wc);
 			continue;
 		}
 
@@ -48,7 +48,7 @@ static bool wchar2cp850(const wchar_t *wStr, char *dosStr)
 		{
 			if(wc == cp850Lut[i])
 			{
-				*dosStr++ = 0x80 | i;
+				*dosStr++ = static_cast<char>(0x80 | i);
 				break;
 			}
 		}
@@ -70,7 +70,10 @@ static bool wchar2cp850(const wchar_t *wStr, char *dosStr)
 static size_t label2wchar(const char *const label, wchar_t *const wcs)
 {
 	wcs[12] = L'\0';
+	#pragma warning(push)
+	#pragma warning(disable: 4996)  // 'mbstowcs': This function or variable may be unsafe
 	const size_t wLength = mbstowcs(wcs, label, 12);
+	#pragma warning(pop)
 	if(wLength == (size_t)-1)
 	{
 		fputs("Failed to convert label to wide characters.\n", stderr);
@@ -140,7 +143,7 @@ size_t convertCheckExfatLabel(const char *const label, char16_t *utf16Label)
 		length++;
 		if(wc < 0x10000)
 		{
-			*utf16Label++ = wc;
+			*utf16Label++ = static_cast<char16_t>(wc);
 			continue;
 		}
 
@@ -152,8 +155,8 @@ size_t convertCheckExfatLabel(const char *const label, char16_t *utf16Label)
 
 		// Encode as surrogate pair.
 		const wchar_t tmp = wc - 0x10000;
-		*utf16Label++ = 0xD800u + (tmp>>10);
-		*utf16Label++ = 0xDC00u + (tmp & 0x3FFu);
+		*utf16Label++ = static_cast<char16_t>(0xD800u + (tmp>>10));
+		*utf16Label++ = static_cast<char16_t>(0xDC00u + (tmp & 0x3FFu));
 	}
 
 	*utf16Label = u'\0';

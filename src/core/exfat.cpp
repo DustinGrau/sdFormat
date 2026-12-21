@@ -197,7 +197,7 @@ int makeFsExFat(const FormatParams &params, BufferedFsWriter &dev, const std::u1
 
 	entries[2].entryType            = TYPE_UP_CASE;
 	entries[2].upCase.tableChecksum = UP_CASE_TABLE_CHECKSUM;
-	entries[2].upCase.firstCluster  = EXFAT_FIRST_ENT + bitmapClus;
+	entries[2].upCase.firstCluster  = static_cast<u32>(EXFAT_FIRST_ENT + bitmapClus);
 	entries[2].upCase.dataLength    = sizeof(g_upCaseTable);
 
 	curOffset += secPerClus * bytesPerSec * upCaseClus;

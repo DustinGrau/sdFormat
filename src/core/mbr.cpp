@@ -63,15 +63,15 @@ int createMbrAndPartition(const FormatParams &params, BufferedFsWriter &dev)
 	// Set start C/H/S.
 	const u8  fatBits     = params.fatBits;
 	const u32 bytesPerSec = params.bytesPerSec;
-	const u32 partStart   = LOG2PHY(fatBits < 64 ? params.partStart : params.partitionOffset, bytesPerSec);
+	const u32 partStart   = static_cast<u32>(LOG2PHY(fatBits < 64 ? params.partStart : params.partitionOffset, bytesPerSec));
 	const u32 heads       = params.heads;
 	const u32 secPerTrk   = params.secPerTrk;
 	const u32 startCHS    = lba2chs(partStart, heads, secPerTrk);
 	memcpy(entry.startCHS, &startCHS, 3);
 
 	// Set partition filesystem type.
-	const u64 totSec   = params.totSec * (bytesPerSec>>9); // Convert back to physical sectors.
-	const u64 partSize = totSec - partStart; // TODO: Is this correct or should we align the end?
+	const u64 totSec   = params.totSec * static_cast<u64>(bytesPerSec>>9); // Convert back to physical sectors.
+	const u64 partSize = totSec - static_cast<u64>(partStart); // TODO: Is this correct or should we align the end?
 	u8 type;
 	if(fatBits == 12)          type = 0x01; // FAT12 (16/32 MiB).
 	else if(fatBits == 16)
